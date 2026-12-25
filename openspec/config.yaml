@@ -1,0 +1,17 @@
+schema: spec-driven
+
+context: |
+  Language: es
+  Redactar en español. Mantener los títulos estructurales de OpenSpec y los términos SHALL y MUST en inglés.
+  El proyecto es un SDK público de Python para Bancos v3 y APIBEST v1.
+  El usuario elige la fuente y cada proveedor conserva su propia credencial.
+  Agrupar rutas por recurso y filtros explícitos. Conservar la respuesta completa.
+  No registrar secretos ni incluir credenciales en ejemplos o pruebas.
+  Mantener el análisis financiero fuera del SDK.
+
+rules:
+  specs:
+    - Asociar las operaciones de API con fuentes oficiales y pruebas observables.
+    - Distinguir rutas documentadas, discrepancias y resultados verificados.
+  tasks:
+    - Incluir una comprobación concreta de cada tarea y separar las pruebas reales de las simuladas.
