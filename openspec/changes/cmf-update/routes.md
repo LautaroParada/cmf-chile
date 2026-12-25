@@ -1,12 +1,12 @@
 # Matriz de rutas y pruebas de contrato
 
-Revisión del 25 de diciembre de 2026, a partir de [la matriz inicial](https://github.com/LautaroParada/cmf-chile/blob/0b904423ab66e9d4cf0993ce6153d18b3d588a96/openspec/changes/cmf-update/routes.md) y el resumen del diagnóstico local aportado por el propietario. El alcance propuesto comprende **116 combinaciones en 13 métodos**. Las pruebas del paquete siguen pendientes.
+Revisión 3 del 25 de diciembre de 2026. A partir de la [revisión anterior](https://github.com/LautaroParada/cmf-chile/blob/77b91e35049d0405ee9d93d6f5ab815adac01606/openspec/changes/cmf-update/routes.md) se reclasifica únicamente TMC-04 de P a V. Se conservan todos los identificadores, firmas y sufijos. El contrato contempla **117 combinaciones en 13 métodos**. Las pruebas del paquete siguen pendientes.
 
 | Proveedor | Métodos | Registradas | D | V | P | En alcance |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Bancos v3 | 10 | 111 | 99 | 11 | 1 | 110 |
+| Bancos v3 | 10 | 111 | 99 | 12 | 0 | 111 |
 | APIBEST v1 | 3 | 6 | 6 | 0 | 0 | 6 |
-| Total | 13 | 117 | 105 | 11 | 1 | 116 |
+| Total | 13 | 117 | 105 | 12 | 0 | 117 |
 
 ## Cómo se lee
 
@@ -14,7 +14,7 @@ Cada fila identifica una combinación de recurso y filtros, con un ejemplo concr
 
 - **D · Documentada**. Se mantiene por su ficha oficial y queda en alcance. Esta categoría incluye formas usadas como controles y operaciones ajenas al contraste de discrepancias. No permite inferir qué porcentaje se verificó en vivo.
 - **V · Contrastada**. Forma elegida para una de las diez discrepancias tras observar el comportamiento indicado en el diagnóstico. En alcance para la implementación. La evidencia está limitada a las muestras descritas.
-- **P · Pendiente**. Sufijo candidato excluido de los envíos del SDK. El contrato exige una prueba negativa sin tráfico. Su habilitación requiere una revisión posterior con evidencia suficiente. Solo afecta al selector preciso de la fila.
+- **P · Pendiente**. Categoría reservada para una combinación futura sin evidencia suficiente. Esta revisión no contiene filas P. Una operación suspendida se informa aparte.
 
 - Los prefijos son `https://api.cmfchile.cl/api-sbifv3/recursos_api/` y `https://apibest.cmfchile.cl/api/v1/`. Las rutas se muestran sin la consulta de autenticación ni las cabeceras. Véanse [diseño](design.md) y [credenciales](specs/client-auth/spec.md).
 - Se cuenta una forma por recurso y selector. Variar banco, código, fecha, cantidad, formato o valor de `periodo1` a `periodo3` dentro de una misma forma no añade una fila. Una misma plantilla repetida en la guía cuenta una vez. Los nombres de series y cuadros son datos.
@@ -22,9 +22,15 @@ Cada fila identifica una combinación de recurso y filtros, con un ejemplo concr
 
 ## Resolución de las diez discrepancias
 
-El resumen de la ejecución local del 25 de diciembre de 2026 informó **9 resueltas, 1 parcial y 0 sin evaluar**. Se hicieron 34 envíos con Python 3.13.15. Hubo 25 respuestas HTTP 200 verificadas, 4 redirecciones 302 sin seguir, 4 respuestas 404 con código CMF 71 y 1 fallo de protocolo sin estado HTTP interpretable. Son 34 envíos, incluidos controles y alternativas. El informe resumido es la fuente de estos resultados. Esta revisión no vuelve a ejecutar las solicitudes ni certifica los archivos brutos.
+**Resultado consolidado del diagnóstico local aportado por el propietario** — 10 de 10 discrepancias resueltas tras 41 envíos, incluidos controles y alternativas. El primer lote de 34 dejó un caso parcial. El segundo lote de 7 lo resolvió. Esta revisión se basa en los resúmenes de ambos lotes. No se volvieron a ejecutar solicitudes ni se auditaron los archivos de evidencia originales.
 
-Las 115 combinaciones iniciales incluían los selectores mensuales de TIP y TMC. Se conservan sus IDs y se añaden dos selectores anuales, `TIP-06` y `TMC-06`. Hay 11 formas seleccionadas entre las 12 asociadas a los diez casos originales. Las dos grafías equivalentes de FIC-03 cuentan una sola vez. Los 105 casos documentados fuera de la discrepancia siguen en la matriz.
+| Lote | HTTP 200 verificados | HTTP 302 sin seguir | HTTP 404 con CMF 71 | Incidente sin estado fiable en el informe | Total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Inicial | 25 | 4 | 4 | 1 | 34 |
+| Contraste TMC, diagnóstico R2 | 7 | 0 | 0 | 0 | 7 |
+| Total | 32 | 4 | 4 | 1 | 41 |
+
+Las 115 combinaciones iniciales incluían los selectores mensuales de TIP y TMC. Se conservan sus IDs y se añaden dos selectores anuales, `TIP-06` y `TMC-06`. Los diez casos originales respaldan 12 formas distintas. TIP y TMC tienen dos modalidades cada una. Las dos grafías equivalentes de FIC-03 cuentan una sola vez. Los 105 casos documentados fuera de la discrepancia siguen en la matriz.
 
 | Caso original | Decisión para el SDK | Evidencia y límite de la conclusión |
 | --- | --- | --- |
@@ -37,13 +43,23 @@ Las 115 combinaciones iniciales incluían los selectores mensuales de TIP y TMC.
 | UTM-08 | Usar `periodo` con ambos pares año y mes. | Los dos meses solicitados. La alternativa `anteriores` redirigió con 302. |
 | UTM-09 | Usar `periodo` con ambos años. | 24 meses en 2024 y 2025. La alternativa fue rechazada. |
 | TIP-04 | Conservar el selector mensual y añadir TIP-06 anual. | Los filtros de septiembre de 2025 y del año 2025 devolvieron respectivamente 180 y 144 registros. Cada respuesta coincidió con su propio control. |
-| TMC-04 | Añadir TMC-06 anual. Mantener TMC-04 mensual en P. | La variante anual entregó 144 registros. La mensual no produjo una respuesta HTTP interpretable. No se conoce la causa ni se ha demostrado que la ruta sea inválida. |
+| TMC-04 | Incluir TMC-04 mensual y TMC-06 anual. | Los cortes de septiembre y octubre produjeron 180 y 168 registros con ambos clientes. El anual produjo 144 con `requests`. |
 
-### Criterio para resolver TMC-04
+### Evidencia de TMC-04 y TMC-06
 
-Contrastar `tmc/posteriores/2025/09` y otro corte mensual discriminante con los registros de control publicados para 2025 y 2026. Comprobar por fecha de observación, tipo de tasa y valor, con multiplicidad. Comparar el tramo adicional de 2025 con el control anual y separar cualquier fecha posterior a la ventana. Un recuento de 180 tomado de TIP no es un criterio válido para TMC.
+Cada celda numérica es una solicitud HTTP 200 con datos. Los controles y el corte anual se pidieron con `requests`. Para los dos cortes mensuales se usaron tanto `requests` como HTTPX. La segunda biblioteca solo se utilizó como contraste independiente.
 
-Para pasar de P a V, registrar respuestas directas legibles con filtros efectivos, explicar cualquier discrepancia entre transportes y reproducir el resultado con el transporte previsto. Si fallan los controles o solo se observa otro fallo de protocolo, conservar P. Si se demuestra que el servicio no acepta ese selector, documentar la exclusión. Cualquier cambio necesita revisión de matriz, contrato y prueba correspondiente. Nunca sustituir por la consulta anual ni descargar un rango para filtrarlo localmente.
+| Función del envío | Sufijo GET | requests | HTTPX |
+| --- | --- | ---: | ---: |
+| Control 2025 | `tmc/2025` | 144 | — |
+| Control 2026 | `tmc/2026` | 144 | — |
+| TMC-06 | `tmc/posteriores/2025` | 144 | — |
+| TMC-04 | `tmc/posteriores/2025/09` | 180 | 180 |
+| TMC-04 | `tmc/posteriores/2025/10` | 168 | 168 |
+
+La diferencia entre los dos cortes mensuales son exactamente las 12 tasas de octubre de 2025. La comparación por fecha de observación, tipo y valor, preservando repeticiones, informó cero faltantes, cero sobrantes y cero diferencias de valor. El filtro mensual cambia efectivamente el resultado. El SDK debe enviar directamente el sufijo seleccionado y conservar toda la respuesta.
+
+El fallo inicial no se reprodujo y su causa permanece indeterminada. Se corrigió en una reconstrucción temporal un defecto independiente que agrupaba fallos y podía perder el estado HTTP. El diagnóstico comunicó 76 pruebas de regresión aprobadas. Ese resultado corresponde a las herramientas de diagnóstico y se registra separado de las pruebas futuras del SDK.
 
 Los conteos de cada muestra sirven como evidencia histórica. Las pruebas en vivo deben comparar el contenido disponible en la fecha de ejecución. No fijar esos conteos como límites del servicio. Los filtros se validan sobre respuestas, sin alterar los datos entregados.
 
@@ -185,7 +201,7 @@ Los conteos de cada muestra sirven como evidencia histórica. Las pruebas en viv
 | TMC-01 | `indicator("tmc", period="2025")` | `tmc/2025` | D |
 | TMC-02 | `indicator("tmc", period="2025-09")` | `tmc/2025/09` | D |
 | TMC-03 | `indicator("tmc", before="2025-09")` | `tmc/anteriores/2025/09` | D |
-| TMC-04 | `indicator("tmc", after="2025-09")` | `tmc/posteriores/2025/09` | P |
+| TMC-04 | `indicator("tmc", after="2025-09")` | `tmc/posteriores/2025/09` | V |
 | TMC-05 | `indicator("tmc", start="2025-09", end="2025-10")` | `tmc/periodo/2025/09/2025/10` | D |
 | TMC-06 | `indicator("tmc", after="2025")` | `tmc/posteriores/2025` | V |
 

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-El cliente cubre los reportes bancarios e indicadores públicos de v3 mediante filtros explícitos. La [matriz de rutas](../../routes.md) identifica cada variante y sus casos pendientes de contraste.
+El cliente cubre los reportes bancarios e indicadores públicos de v3 mediante filtros explícitos. La [matriz de rutas](../../routes.md) identifica las 111 combinaciones de Bancos y separa la evidencia documental del contraste experimental.
 
 ## ADDED Requirements
 
@@ -106,9 +106,21 @@ El cliente cubre los reportes bancarios e indicadores públicos de v3 mediante f
 - **THEN** TIP-06 selecciona `tip/posteriores/2025` y TIP-04 selecciona `tip/posteriores/2025/09`, con un GET por operación
 - **AND** la primera forma pide lo posterior al cierre de 2025 y la segunda lo posterior a septiembre, sin recortar ni deduplicar las distintas tasas por fecha
 
-#### Scenario: TMC anual con modalidad mensual en espera
+#### Scenario: TMC posterior al cierre de un año
 
 - **WHEN** se solicita `indicator("tmc", after="2025")`
-- **THEN** se usa TMC-06 con `tmc/posteriores/2025`
-- **AND** mientras TMC-04 figure en P, `indicator("tmc", after="2025-09")` genera `CmfUnsupportedError` antes de resolver claves o enviar tráfico, incluso con reintentos habilitados
-- **AND** el rechazo se limita a `after` mensual. Las consultas TMC-01 a TMC-03 y TMC-05 mantienen sus contratos y no se invocan como sustitutos
+- **THEN** TMC-06 envía un único GET con el sufijo `tmc/posteriores/2025`
+- **AND** no se agrega un mes implícito ni se limita el resultado a un número predefinido de tasas
+
+#### Scenario: TMC posterior a dos cortes mensuales
+
+- **WHEN** se invoca por separado `indicator("tmc", after="2025-09")` e `indicator("tmc", after="2025-10")`
+- **THEN** TMC-04 envía respectivamente `tmc/posteriores/2025/09` y `tmc/posteriores/2025/10`, con un GET por llamada y sin recurrir a TMC-06
+- **AND** se entrega cada respuesta íntegra, sin filtrar localmente, agrupar por mes ni eliminar tasas con la misma fecha
+
+#### Scenario: Comprobación del filtro mensual sin depender de cantidades históricas
+
+- **GIVEN** datos de prueba con varias tasas por fecha y observaciones en octubre de 2025, noviembre de 2025 y enero de 2026
+- **WHEN** la prueba compara cada resultado de TMC-04 con el control del periodo posterior al corte solicitado
+- **THEN** la diferencia entre los resultados de septiembre y octubre coincide exactamente con las tasas de octubre, preservando la multiplicidad por fecha, tipo y valor
+- **AND** la prueba detecta un mes ignorado aunque el servidor responda 200. El control es externo al SDK y los conteos históricos de la [matriz](../../routes.md) no se codifican como límites

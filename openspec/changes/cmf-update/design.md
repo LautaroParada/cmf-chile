@@ -60,7 +60,7 @@ Un método universal que acepte cualquier URL o un diccionario sin restricciones
 ### 3. Selección determinista y validación
 
 1. Validar tipos, opciones de representación y calendario. Rechazar booleanos en campos enteros, meses fuera de 1 a 12, fechas inexistentes, rangos invertidos y selectores incompatibles. Los argumentos desconocidos o requeridos ausentes siguen las reglas de enlace de Python (`TypeError`). Los valores y combinaciones que llegan al método se validan con `CmfValidationError`.
-2. Seleccionar por proveedor, recurso, conjunto de filtros presentes, código y precisión temporal. La selección produce exactamente una plantilla permitida o un error local. Las filas D y V son candidatas a implementación. Una fila P se rechaza localmente con `CmfUnsupportedError`, sin resolver la clave. El módulo de rutas se prueba sin red ni archivos externos. La matriz de pruebas debe ser independiente del código que arma la ruta.
+2. Seleccionar por proveedor, recurso, conjunto de filtros presentes, código y precisión temporal. La selección produce exactamente una plantilla permitida o un error local. Las 117 filas D o V de esta revisión están en alcance. Los recursos suspendidos se rechazan localmente con `CmfUnsupportedError`, sin resolver la clave. El módulo de rutas se prueba sin red ni archivos externos. La matriz de pruebas debe ser independiente del código que arma la ruta.
 3. Codificar los segmentos una vez. Separar siempre los parámetros de consulta y las cabeceras. Comprobar destino, resolver la credencial y emitir el GET. Se prohíben cambios silenciosos de fechas y peticiones de prueba, de catálogo o de uso previas.
 4. Identificar errores antes de entregar el resultado. Aplicar el presupuesto de intentos únicamente cuando corresponda. Separar el ciclo de conexión de los datos, que nunca se almacenan entre consultas.
 
@@ -75,9 +75,11 @@ En indicadores, `period` señala una única fecha o periodo. `before`, `after` y
 | `"tip", after="2025"` | TIP-06 | Año. Posterior al cierre de 2025. |
 | `"tip", after="2025-09"` | TIP-04 | Mes. Posterior a septiembre de 2025. |
 | `"tmc", after="2025"` | TMC-06 | Año. Posterior al cierre de 2025. |
-| `"tmc", after="2025-09"` | TMC-04 | Mes en espera. Fallo local antes de la red mientras figure en P. |
+| `"tmc", after="2025-09"` | TMC-04 | Mes. Posterior a septiembre de 2025. |
 
-Conservar el ID mensual permite rastrear el caso original. Las formas anuales añaden dos filas y ningún método. Las 116 consultas en alcance incluyen 110 de Bancos y 6 de BEST. El fallo de protocolo del diagnóstico mensual no permite adjudicar la causa al proveedor ni al cliente. La [matriz](routes.md) define la evidencia necesaria para decidir sobre TMC-04. No se emula con un intervalo local ni se cambia de proveedor.
+La interfaz incluye 111 combinaciones de Bancos y 6 de BEST. El selector anual y el mensual de TMC se resuelven con `indicator` y conservan la precisión temporal pedida. Los dos cortes mensuales de la [matriz](routes.md) difieren exactamente en las tasas del mes intermedio. Cada llamada va directamente a la ruta solicitada. El cliente no consulta controles, emula el corte con un filtro local ni usa otra ruta ante un fallo. HTTPX se utilizó solo para verificar el resultado del diagnóstico y no se incorpora al paquete.
+
+Como regresión del cliente heredado, la prueba de cada forma debe comparar también el conjunto exacto de parámetros HTTP. En Bancos los filtros de la ruta no se reenvían en la consulta. Solo corresponden `apikey`, `formato` y, cuando proceda, `callback`. La prueba de resultado verifica todos los campos del valor raíz, incluidas las secciones que el cliente anterior descartaba.
 
 **BEST** — Seguir [BES-01 a BES-04](specs/best-v1/spec.md). Las fechas de entrada son cadenas `YYYY-MM-DD` de calendario, transformadas a `YYYYMMDD` exclusivamente para la ruta. Los identificadores son texto y mantienen mayúsculas y símbolos permitidos. Rechazar caracteres de control, espacios de borde, separadores de URL, escapes preformados y segmentos de navegación. Sin catálogo cerrado de series. Los límites y el tratamiento provisional del aniversario se detallan en la matriz.
 
@@ -104,7 +106,7 @@ Todas las clases de la tabla heredan de `CmfError` y se importan desde `cmf.erro
 | --- | --- | --- |
 | Falta la configuración local o se detecta una traza insegura | `CmfConfigurationError` | Variable esperada o causa local |
 | Filtro inválido | `CmfValidationError` | Campo o combinación |
-| Recurso suspendido o fila P | `CmfUnsupportedError` | Suspendido o pendiente |
+| Recurso suspendido | `CmfUnsupportedError` | Sin acceso a red |
 | Bancos 70 a 75, HTTP 400 o 422 genérico | `CmfRequestError` | Solicitud rechazada por el proveedor |
 | Bancos 80 u 81 | `CmfDataError` | Sin datos o publicación pendiente |
 | Bancos 90 o HTTP 429 | `CmfRateLimitError` | Cuota, con espera numérica segura si existe |
@@ -115,7 +117,18 @@ Todas las clases de la tabla heredan de `CmfError` y se importan desde `cmf.erro
 | Tiempo agotado o fallo restante de transporte | `CmfTimeoutError` o `CmfTransportError` | Tiempo agotado o transporte, incluido TLS |
 | JSON ilegible en modo decodificado | `CmfDecodeError` | Representación inesperada |
 
-En Bancos, HTTP 404 con el código reconocido 71 es un rechazo de fecha. Un 302 conserva su estado sin seguir el destino. Un fallo de protocolo sin estado HTTP válido se clasifica como `CmfTransportError` con `reason="protocol"`, `status_code=None` y `provider_code=None`. No reintentar el fallo de protocolo. Los errores observados al ensayar variantes descartadas no autorizan al SDK a alternar sufijos.
+En Bancos, HTTP 404 con el código reconocido 71 identifica un rechazo de fecha. Ante redirecciones 3xx, incluidas las del mismo host, informar el estado sin seguir ni exponer el destino. No conservar la petición autenticada en atributos de la excepción, su causa o su contexto. La prueba de regresión examina tanto la salida visible como la cadena de errores.
+
+**Conservación del estado HTTP** — Capturar el estado válido de cada intento en cuanto esté disponible, antes de leer y decodificar el cuerpo. Al cambiar de intento limpiar el estado anterior. El estado final del error siempre corresponde al intento que falló. Un 200 describe la cabecera recibida y no garantiza que se haya leído el cuerpo completo.
+
+| Etapa y condición | Error que corresponde | Estado y tratamiento |
+| --- | --- | --- |
+| Error de protocolo antes de obtener un estado interpretable | `CmfTransportError` con `reason="protocol"` | `status_code=None` y `provider_code=None`. Sin reintento. |
+| Interrupción detectada durante la lectura que deja el cuerpo incompleto | `CmfTransportError` con `reason="body"` | Conservar el estado recibido. Ningún resultado parcial, tampoco en bytes. Sin reintento por esta causa. |
+| Tiempo de espera en conexión o lectura | `CmfTimeoutError` | Conservar el estado del intento si existe. Aplicar solo los reintentos expresamente configurados. |
+| Cuerpo íntegro con JSON ilegible en modo decodificado, sin error reconocido del proveedor | `CmfDecodeError` | Conservar el estado recibido. Sin reintento. |
+
+Estas reglas previenen la pérdida de información detectada en el diagnóstico temporal. No se atribuye al fallo inicial de TMC una causa que no pudo reproducirse. No cambiar de proveedor, sufijo o precisión para compensar un error.
 
 En BEST se usa `missing_api_key` como ausencia explícita. Un 401 genérico no demuestra revocación. Un fallo de servidor tampoco demuestra que una ruta haya desaparecido.
 
@@ -127,7 +140,7 @@ Usar Python puro, `pyproject.toml` y `requests` como única dependencia directa 
 
 ## Risks / Trade-offs
 
-- **Interpretación de plantillas** → Mantener TMC-04 en P hasta contrastar el filtro mensual. Exigir evidencia separada para omisiones, rutas suspendidas y bordes temporales.
+- **Interpretación de plantillas** → Las diez discrepancias iniciales se resolvieron. Exigir evidencia separada para posibles omisiones, recursos suspendidos y bordes temporales. No fijar recuentos históricos como comportamiento del servidor.
 - **Cambios en la respuesta** → Comparar contra el JSON completo y bytes conocidos. Incluir fechas anidadas de capital y entradas idénticas de cuadros BEST sin modificar su contenido.
 - **Exposición de una consulta autenticada** → Probar con marcadores, excepciones simuladas y trazas de transporte. Cualquier filtración impide publicar.
 - **Series extensas y fallos parciales** → Documentar el coste de la serie completa. No consultar estadísticas ni trocear descargas automáticamente.
@@ -158,7 +171,7 @@ El [cliente de reportes de referencia](https://github.com/LautaroParada/cmf-chil
 
 La selección de esa sección corresponde al consumidor. Documentar casos sin equivalencia exacta, fechas antes inferidas, excepciones y ejemplos de transición para cada método. La equivalencia de intención no garantiza idéntico resultado.
 
-1. Obtener aprobación expresa del contrato consolidado que excluye el envío de TMC-04 mensual mientras siga en P. Conservar el punto de partida. Hasta entonces solo se revisan documentos.
+1. Obtener aprobación expresa del contrato de 117 combinaciones, incluidas TMC-04 mensual y TMC-06 anual. Conservar el punto de partida. Hasta entonces solo se revisan documentos.
 2. Implementar en la rama aislada y ejecutar pruebas de contrato, migración y distribución. Las comprobaciones en vivo requieren activación expresa.
 3. Preparar una versión mayor candidata y la guía. Fusionar o publicar requieren autorización independiente.
 4. Si la candidata falla, mantener el último artefacto compatible o fijar el commit de origen. Para revertir después de una publicación, ofrecer una versión correctiva y documentar cómo volver a la referencia compatible. No reescribir el historial.

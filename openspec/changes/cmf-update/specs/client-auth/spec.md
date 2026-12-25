@@ -61,6 +61,13 @@ El SDK SHALL usar HTTPS con verificación TLS y destinos fijos. Bancos envía `a
 - **THEN** el cliente falla localmente sin emitir HTTP
 - **AND** si una ruta válida recibe un 302, se informa el estado y no se sigue el destino
 
+#### Scenario: Redirección con destino sensible
+
+- **GIVEN** una respuesta 301, 302, 303, 307 o 308 con un destino del mismo host o de un tercero que refleja un marcador de autenticación
+- **WHEN** se hace una consulta a cualquiera de los proveedores con reintentos configurados
+- **THEN** se conserva el estado en `CmfHTTPError` y el número total de envíos es uno
+- **AND** ninguna salida ni excepción reproduce la cabecera de destino o el marcador
+
 #### Scenario: Rechazo de un proveedor
 
 - **WHEN** Bancos rechaza su credencial
@@ -76,7 +83,7 @@ El SDK SHALL mantener los secretos fuera de salidas, excepciones y sus cadenas, 
 - **GIVEN** marcadores efímeros distintos en ambos clientes y un fallo que incluye URL, cabeceras o cuerpo con el marcador
 - **WHEN** se capturan salidas, registros de depuración del transporte, representaciones y traza de la excepción pública
 - **THEN** ninguna contiene marcadores, su forma codificada, URL autenticada ni texto remoto sin filtrar
-- **AND** el usuario puede identificar el proveedor y la categoría del fallo
+- **AND** el usuario puede identificar el proveedor y la categoría del fallo sin que los atributos públicos ni las excepciones encadenadas conserven el intercambio autenticado
 
 #### Scenario: Proyecto con archivo privado
 

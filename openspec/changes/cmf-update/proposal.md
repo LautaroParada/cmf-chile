@@ -11,7 +11,8 @@ En Bancos v3, pequeños cambios de filtros exigen rutas distintas. Un paquete p�
 - Devolver el JSON completo por defecto y permitir el cuerpo en bytes. Conservar metadatos, nulos, duplicados, orden de registros y tipos de origen. Mantener XML y JSONP de v3 como bytes, sin ejecutar contenido.
 - Establecer límites de tiempo, errores seguros, reintentos optativos y una instalación reproducible en entornos limpios.
 - **BREAKING** Se acordaron cuatro decisiones para la versión mayor. Adoptar Python 3.11 como mínimo, migrar los nombres públicos al inglés retirando los anteriores, entregar el JSON completo y usar 20 segundos por defecto por intento. Se conserva el import de `CmfBancos`. Se requiere una guía de migración para los 23 métodos previos.
-- Incorporar las conclusiones del [diagnóstico de Bancos](routes.md) en una interfaz de 13 métodos. Se proponen 116 combinaciones de consulta de las 117 registradas. Solo `TMC-04`, posteriores a un mes, queda en espera de evidencia. La consulta anual de TMC es independiente.
+- Cubrir las 117 combinaciones de la [matriz](routes.md) mediante 13 métodos. Las modalidades anual y mensual de TMC se seleccionan mediante la precisión de `after`. Las diez discrepancias originales de Bancos quedan resueltas.
+- Exigir pruebas de regresión de los filtros, la integridad de las respuestas, la protección de credenciales y el bloqueo de redirecciones. Conservar un estado HTTP válido ya recibido si ocurre un fallo posterior.
 
 ## Capabilities
 
@@ -33,4 +34,4 @@ Base de revisión [main en c347efe](https://github.com/LautaroParada/cmf-chile/t
 
 Quedan fuera REDEC, selección automática de fuentes, consultas masivas implícitas, IA, búsqueda semántica, almacenamiento, caché de datos, conversiones a DataFrame, deduplicación y análisis financiero. La aplicación consumidora decide qué hacer con los datos.
 
-**Estado** — Segunda revisión para aprobación del contrato completo. El diagnóstico local de 34 solicitudes resolvió nueve de las diez discrepancias iniciales y parte de la décima. Los recuentos describen el alcance del diseño. La implementación, la fusión y la publicación siguen pendientes. La protección de archivos privados en `.gitignore` se conserva.
+**Estado** — Tercera revisión lista para aprobación. La matriz incluye 105 formas documentadas y 12 contrastadas en el diagnóstico de discrepancias, sin filas pendientes. Los resultados de las dos ejecuciones locales respaldan las decisiones de diseño. Falta implementar el SDK y comprobar su contrato. La aprobación del propietario precede al desarrollo. La fusión y la publicación son decisiones posteriores.

@@ -38,11 +38,12 @@ El SDK SHALL ofrecer firmas públicas tipadas, ayuda de cada parámetro, combina
 - **THEN** cada fila tiene un identificador único, una prueba de contrato con transporte simulado y un estado de verificación separado
 - **AND** se informa cuántas rutas están documentadas, contrastadas, suspendidas o pendientes y se bloquea una afirmación de cobertura completa con casos sin resolver
 
-#### Scenario: Alcance y evidencia de la segunda revisión
+#### Scenario: Alcance y evidencia de la revisión para aprobación
 
 - **WHEN** se cotejan las combinaciones públicas con la [matriz](../../routes.md) de esta revisión
-- **THEN** hay 117 IDs únicos, 116 formas previstas con prueba positiva y una forma pendiente con prueba de rechazo sin tráfico
-- **AND** se distingue evidencia de diagnóstico, documentación y pruebas del SDK. Una incorporación posterior exige actualizar matriz y pruebas juntas
+- **THEN** hay 117 IDs únicos con 117 selecciones positivas previstas, 111 de Bancos y 6 de BEST, distribuidas en 13 métodos
+- **AND** las 105 filas documentadas y las 12 contrastadas suman 117 sin pendientes. Los rechazos por filtros inválidos y recursos suspendidos se prueban aparte
+- **AND** el informe distingue el diagnóstico previo de la validación del SDK. Una incorporación posterior exige actualizar matriz y pruebas juntas
 
 #### Scenario: Consumo de API durante las pruebas
 

@@ -41,7 +41,7 @@ En una respuesta JSON exitosa el cliente SHALL devolver el valor raíz decodific
 
 ### Requirement: HTTP-03 Errores del proveedor y de transporte
 
-Los fallos SHALL usar la jerarquía pública `CmfError` y el mapa de [diseño](../../design.md). Tendrán proveedor, operación, estado HTTP y código externo cuando estén disponibles. Una validación local no consume cuota. El cliente no usará el cuerpo remoto, URL ni cabeceras como texto de la excepción.
+Los fallos SHALL conservar el último estado HTTP válido del intento fallido si está disponible y usar la jerarquía pública `CmfError` y el mapa de [diseño](../../design.md). Tendrán proveedor, operación, estado HTTP y código externo cuando estén disponibles. Una validación local no consume cuota. El cliente no usará el cuerpo remoto, URL ni cabeceras como texto de la excepción.
 
 #### Scenario: Códigos diferentes en Bancos
 
@@ -72,7 +72,19 @@ Los fallos SHALL usar la jerarquía pública `CmfError` y el mapa de [diseño](.
 - **WHEN** una petición enviada a una ruta habilitada falla en el protocolo antes de recibir un estado HTTP válido
 - **THEN** se produce `CmfTransportError` con `reason="protocol"` y sin inventar códigos HTTP ni del proveedor
 - **AND** el fallo se informa sin el texto de la excepción original, la URL ni el cuerpo. No se reintenta automáticamente ni se cambia de ruta
-- **AND** la prueba usa transporte simulado sobre una forma habilitada y no envía TMC-04 para provocar el fallo
+- **AND** la prueba usa un fallo simulado antes del estado, independiente de la ruta y sin atribuirle la causa del incidente histórico de TMC
+
+#### Scenario: Interrupción durante la lectura del cuerpo
+
+- **WHEN** el transporte recibe un estado 200 válido seguido de una interrupción que impide completar la lectura del cuerpo
+- **THEN** se eleva `CmfTransportError` con `reason="body"` y `status_code=200`, sin entregar un cuerpo parcial aunque se use `raw=True`
+- **AND** si la causa identificada es un tiempo de espera de lectura, se conserva `CmfTimeoutError` y el estado disponible en el intento fallido
+
+#### Scenario: Fallo de decodificación con cuerpo completo
+
+- **WHEN** tras un estado 200 se recibe un cuerpo completo que no es JSON válido ni un error reconocido y se pide el modo JSON decodificado
+- **THEN** se informa `CmfDecodeError` con `status_code=200`, sin exponer el contenido ni confundirlo con un fallo de protocolo
+- **AND** el modo `raw=True` sigue el contrato HTTP-02 para un cuerpo íntegro
 
 ### Requirement: HTTP-04 Presupuesto de solicitudes
 
@@ -83,6 +95,12 @@ El cliente SHALL efectuar un GET por operación válida por defecto. `timeout` e
 - **WHEN** una consulta recibe 503 con `retries=0`
 - **THEN** se reporta el fallo tras una sola petición
 - **AND** con `retries=1` y la secuencia 503, 200 se realizan dos intentos idénticos y se entrega la respuesta final
+
+#### Scenario: Aislamiento de estado entre intentos
+
+- **WHEN** con `retries=1` el primer envío devuelve 503 sin indicación de espera y el segundo falla antes de recibir un estado HTTP
+- **THEN** la excepción final describe el segundo fallo con `status_code=None` y no hereda el 503
+- **AND** se comprueban exactamente dos intentos sobre la misma ruta
 
 #### Scenario: Cuota y errores permanentes
 
