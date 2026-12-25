@@ -1,48 +1,70 @@
-# Cliente de Python para CMF Bancos v3
+# Cliente de Python para CMF Bancos v3 y APIBEST
 
-Consulta [indicadores y reportes de la CMF](https://api.cmfchile.cl/documentacion/index.html). La credencial de este cliente corresponde a CMF Bancos v3. [APIBEST](https://best.cmfchile.cl/api) tiene su propio registro.
+## Comprobar las claves en Windows
 
-## Probar una clave existente
+Con Python 3.8 o superior y las variables de entorno configuradas, abre **Probar_CMF.cmd** desde la carpeta descomprimida. El diagnóstico usa la biblioteca estándar y deja visible un resumen por clave. Si falta una variable, igual comprueba la otra. No solicita las claves por consola ni las guarda en archivos.
 
-En Windows, si `API_CMF` ya está en las variables de entorno, abre **Probar_CMF.cmd**. Para esta prueba basta con Python 3.8 o superior. El diagnóstico busca la variable del proceso y, si falta en Windows, consulta las variables persistentes del usuario y del equipo. El valor queda en memoria y se envía por HTTPS a la CMF. El programa no lo copia a archivos.
+| Servicio | Variable | Comprobación |
+| --- | --- | --- |
+| [APIBEST v1](https://best.cmfchile.cl/api) | `API_CMF_BEST` | Serie histórica y cuadro del sistema bancario. |
+| [CMF Bancos v3](https://api.cmfchile.cl/documentacion/index.html) | `API_CMF` | Instituciones, UF, balance, resultados y capital básico. |
 
-Desde una terminal en este directorio también puedes ejecutar cualquiera de estas opciones.
+El diagnóstico consulta primero el entorno del proceso. En Windows, si falta una variable, también la busca en el entorno persistente del usuario y del equipo. Si cambiaste una variable que ya existía, abre una terminal nueva para que el proceso reciba el valor actualizado.
+
+Para comprobar ambas claves desde la terminal, ejecuta `python sandbox.py`. También puedes seleccionar un servicio, detener cada prueba tras el primer dato verificable o indicar un mes.
 
 ```bash
 python sandbox.py --solo-clave
-python sandbox.py
+python sandbox.py --api best
+python sandbox.py --api bancos
 python sandbox.py --periodo 2026-10
 ```
 
-La primera opción se detiene al verificar datos en una respuesta. La prueba completa hace hasta seis consultas de lectura. Comprueba las instituciones del periodo, la UF del día, el balance y los resultados del banco 001, el periodo más reciente de capital básico y la lista de instituciones de septiembre de 2022. Por defecto se prueba el mes de hace dos meses para contemplar el rezago de publicación. La vigencia de la clave y la cobertura de cada recurso se evalúan por separado.
+La comprobación completa hace hasta dos consultas a BEST y seis a Bancos. El mes predeterminado es el de hace dos meses. Para reproducir las dos comparaciones históricas de BEST usa `--periodo 2026-10`.
 
-| Salida | Significado |
+- **BEST** consulta la [serie](https://best.cmfchile.cl/api/endpoints-series-range) de morosidad de 90 días o más en vivienda a costo amortizado para septiembre de 2022. Busca el mismo indicador en el [cuadro](https://best.cmfchile.cl/series/cuadro/CMF_CONT_MOR_90DMAS_CONSOL_STO_RAZ_PORC_MONT) del mes seleccionado. Verifica los identificadores, la fecha y el porcentaje. La exportación pública del 25 de diciembre de 2026 informa 1,17 % en septiembre de 2022 y 2,57 % en octubre de 2026. Una diferencia de valor se indica por separado porque puede haber revisiones de las cifras.
+- **Bancos** comprueba las instituciones del mes, la UF del día, el balance y los resultados del banco 001, el periodo más reciente de capital básico y las instituciones de septiembre de 2022.
+
+### Interpretar el resumen
+
+| Código | Resultado |
 | --- | --- |
-| 0 | Clave aceptada y comprobaciones solicitadas correctas. |
-| 2 | Falta configuración o el periodo de entrada es incorrecto. |
-| 3 | La CMF respondió con el código 91 de clave inválida. |
-| 4 | Sin confirmar. Puede deberse a cuota agotada, falta de clave en la petición, problemas de conexión o ausencia de datos verificables. |
-| 5 | La CMF entregó datos con la clave, pero alguna consulta no se pudo validar. |
+| 0 | Clave aceptada y datos verificados en las consultas solicitadas. |
+| 2 | Falta una variable, hay un problema de configuración o el periodo es incorrecto. |
+| 3 | La API indicó expresamente que la clave es inválida. |
+| 4 | Sin confirmar. Puede haber problemas de red, permisos, cuota, clave ausente en la solicitud o datos insuficientes. |
+| 5 | Clave aceptada con alguna comprobación incompleta o una cifra distinta a la publicada. |
 
-La [tabla de errores de la CMF](https://api.cmfchile.cl/api-codigos-de-error.html) distingue la cuota agotada (90), la clave inválida (91) y la clave ausente (92). Una caída del servicio o un HTTP 200 sin datos reconocibles no demuestran que la clave esté activa o revocada.
+Cada clave tiene su propia línea de resultado. Si los códigos difieren, el proceso devuelve el primero aplicable en el orden 3, 2, 4, 5, 0. [Bancos](https://api.cmfchile.cl/api-codigos-de-error.html) distingue cuota agotada (90), clave inválida (91) y clave ausente (92). En [BEST](https://best.cmfchile.cl/api/codigos) un HTTP 401 por sí solo puede corresponder a varios motivos. Una respuesta HTTP 200 solo confirma la clave cuando el diagnóstico reconoce datos del recurso solicitado.
 
 ## Desarrollo local
 
-Desde la raíz del repositorio, instala las dependencias en un entorno virtual. En Windows puedes usar `py -3` en lugar de `python`.
+Para usar un archivo local, copia `.env.example` a `.env` en la raíz del repositorio y completa en privado las entradas necesarias. Conserva vacía la plantilla versionada. La variable de proceso tiene prioridad sobre la entrada del archivo. En carpetas sincronizadas con OneDrive conviene usar las variables de Windows, dado que las reglas de Git no afectan a la sincronización.
+
+En un entorno virtual, instala las dependencias para leer `.env`, usar los métodos históricos del SDK y ejecutar las pruebas sin red.
 
 ```bash
 python -m pip install -r requirements.txt
 python -m unittest discover -s tests -v
 ```
 
-El SDK usa la variable de proceso `API_CMF`. Si no existe, lee únicamente esa entrada del archivo local `.env` en la raíz del repositorio con `python-dotenv`. Para ello, copia `.env.example` a `.env` y completa el valor en un editor privado. Conserva vacía la plantilla versionada. Si el directorio se sincroniza con la nube, es preferible usar la variable del sistema. Git ignora los archivos de configuración privada, pero esto no controla la sincronización externa.
-
-La v3 requiere la clave como parámetro de consulta. Evita las trazas de red y los registros de URLs completas en intermediarios. El cliente limita el destino a la API de la CMF, desactiva las redirecciones y comunica errores mediante `CmfError`, con los campos `status` y `code`. Las pruebas automatizadas simulan el transporte y usan valores efímeros.
+Cada cliente realiza solicitudes HTTPS a su propio dominio y desactiva las redirecciones. BEST usa el encabezado `x-api-key` y Bancos exige un parámetro de consulta. Evita registrar las solicitudes, las URL completas y las cabeceras en depuradores e intermediarios. Los errores del cliente usan `CmfError` sin incluir la solicitud ni el cuerpo recibido.
 
 ## Uso básico
 
 ```python
-from cmf import CmfBancos
+from datetime import date
+from cmf import CmfBancos, CmfBest
+
+best = CmfBest(timeout=20)
+serie = best.serie(
+    "CMF_CONT_MOR_90DMAS_CONSOL_CHV_STO_RAZ_PORC_MONT",
+    date(2022, 9, 1), date(2022, 9, 30),
+)
+cuadro = best.cuadro(
+    "CMF_CONT_MOR_90DMAS_CONSOL_STO_RAZ_PORC_MONT",
+    date(2026, 10, 1), date(2026, 10, 31),
+)
 
 cmf_client = CmfBancos(timeout=20)
 instituciones = cmf_client.instituciones_bancarias(year=2022, month=9)

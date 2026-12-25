@@ -142,7 +142,7 @@ class TestV3(unittest.TestCase):
     def run_check(self, *args):
         output = io.StringIO()
         with redirect_stdout(output), redirect_stderr(output):
-            exit_code = sandbox.main(["--periodo", "2026-10", *args])
+            exit_code = sandbox.main(["--api", "bancos", "--periodo", "2026-10", *args])
         text = output.getvalue()
         self.assertFalse(self.key in text or "apikey=" in text or "https://" in text)
         return exit_code, text

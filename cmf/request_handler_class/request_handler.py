@@ -1,4 +1,4 @@
-"""Transporte de CMF Bancos v3. La clave solo viaja a la CMF por HTTPS."""
+"""Transporte HTTPS para CMF Bancos v3 y APIBEST."""
 
 import json
 import os
@@ -21,20 +21,22 @@ class CmfError(Exception):
         super().__init__(message)
 
 
-def _resolve_key(api_key):
+def _resolve_key(api_key, variable="API_CMF"):
     if api_key is None:
-        api_key = os.getenv("API_CMF")
+        api_key = os.getenv(variable)
         if api_key is None and _ENV.is_file():
             try:
                 from dotenv import dotenv_values
             except ImportError:
                 raise CmfError("Para leer .env instala python-dotenv.") from None
             try:
-                api_key = dotenv_values(_ENV, interpolate=False).get("API_CMF")
+                api_key = dotenv_values(_ENV, encoding="utf-8-sig", interpolate=False).get(variable)
             except (OSError, UnicodeError):
                 raise CmfError("No se pudo leer el archivo .env.") from None
     if not isinstance(api_key, str) or not api_key.strip():
-        raise CmfError("Falta API_CMF en el entorno o en el archivo .env.")
+        raise CmfError(f"Falta {variable} en el entorno o en el archivo .env.")
+    if any(c in api_key.strip() for c in "\r\n\x00"):
+        raise CmfError(f"Formato incorrecto en {variable}.")
     return api_key.strip()
 
 
@@ -45,11 +47,20 @@ class _DirectResponse(HTTPErrorProcessor):
         return response
 
 
+def _send(url, timeout, headers=None):
+    try:
+        request = Request(url, headers={"Accept": "application/json", **(headers or {})})
+        with build_opener(_DirectResponse()).open(request, timeout=timeout) as response:
+            return response.status, response.read()
+    except (OSError, HTTPException, ValueError):
+        # Las excepciones de transporte pueden incluir la URL o los headers.
+        pass
+    raise CmfError("Error de conexión, TLS o tiempo de espera.")
+
+
 def _get(url, key, timeout):
     query = urlencode({"apikey": key, "formato": "json"})
-    request = Request(f"{url}?{query}", headers={"Accept": "application/json"})
-    with build_opener(_DirectResponse()).open(request, timeout=timeout) as response:
-        return response.status, response.read()
+    return _send(f"{url}?{query}", timeout)
 
 
 def _error_code(value):
@@ -100,11 +111,5 @@ class RequestHandler:
         if (not endpoint_url.startswith(BASE_URL + "/") or parts.query
                 or parts.fragment or ".." in parts.path.split("/")):
             raise CmfError("Ruta CMF no permitida.")
-        try:
-            status, raw = _get(endpoint_url, self._api_key, self.timeout)
-        except (OSError, HTTPException, ValueError):
-            # Lanzar fuera del bloque para no encadenar la excepción con la URL.
-            pass
-        else:
-            return _decode(status, raw, codigo)
-        raise CmfError("Error de conexión, TLS o tiempo de espera.")
+        status, raw = _get(endpoint_url, self._api_key, self.timeout)
+        return _decode(status, raw, codigo)
