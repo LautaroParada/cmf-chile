@@ -1,68 +1,57 @@
-# Cliente de Python para la API de la CMF
+# Cliente de Python para CMF Bancos v3
 
-[![forthebadge made-with-python](http://ForTheBadge.com/images/badges/made-with-python.svg)](https://www.python.org/)
+Consulta [indicadores y reportes de la CMF](https://api.cmfchile.cl/documentacion/index.html). La credencial de este cliente corresponde a CMF Bancos v3. [APIBEST](https://best.cmfchile.cl/api) tiene su propio registro.
 
+## Probar una clave existente
 
-[![Python Version](https://img.shields.io/badge/Python-3.8+-blue.svg)](https://shields.io/) ![Maintenance](https://img.shields.io/badge/Maintained%3F-yes-green.svg) [![PyPI license](https://img.shields.io/pypi/l/ansicolortags.svg)](https://pypi.python.org/pypi/ansicolortags/) [![PyPI status](https://img.shields.io/pypi/status/ansicolortags.svg)](https://pypi.python.org/pypi/ansicolortags/)
+En Windows, si `API_CMF` ya está en las variables de entorno, abre **Probar_CMF.cmd**. Para esta prueba basta con Python 3.8 o superior. El diagnóstico busca la variable del proceso y, si falta en Windows, consulta las variables persistentes del usuario y del equipo. El valor queda en memoria y se envía por HTTPS a la CMF. El programa no lo copia a archivos.
 
-
-Este paquete de Python proporciona una interfaz fácil de usar para la [API de la Comisión para el Mercado Financiero de Chile](https://api.cmfchile.cl/documentacion/UTM.html) (CMF). Permite recuperar reportes bancarios e indicadores financieros para un análisis más profundo.
-
-- [Requisitos mínimos](#requisitos-mínimos)
-- [Instalación](#instalación)
-- [Uso básico](#uso-básico)
-- [Documentación de los metodos](#documentación-de-los-métodos)
-  - [Indicadores Financieros Chilenos](#indicadores-financieros-chilenos)
-  - [Reportes Bancarios Chilenos](#reportes-bancarios-chilenos)
-- [Disclaimer](#disclaimer)
-
-## Requisitos mínimos
-
-- Python 3.8+
-- requests
-- dateutil
-
-## Instalación (TBD)
-
-*De momento estoy recuperando mi acceso a mi cuenta de Pypi, por ende, no se puede instalar directo. A pesar de eso, se puede ocupar de manera local redireccionando la carpeta a donde se guardo el fichero*
-
-El paquete se puede instalar fácilmente utilizando `pip`. Solo necesitas ejecutar el siguiente comando:
+Desde una terminal en este directorio también puedes ejecutar cualquiera de estas opciones.
 
 ```bash
-
+python sandbox.py --solo-clave
+python sandbox.py
+python sandbox.py --periodo 2026-10
 ```
+
+La primera opción se detiene al verificar datos en una respuesta. La prueba completa hace hasta seis consultas de lectura. Comprueba las instituciones del periodo, la UF del día, el balance y los resultados del banco 001, el periodo más reciente de capital básico y la lista de instituciones de septiembre de 2022. Por defecto se prueba el mes de hace dos meses para contemplar el rezago de publicación. La vigencia de la clave y la cobertura de cada recurso se evalúan por separado.
+
+| Salida | Significado |
+| --- | --- |
+| 0 | Clave aceptada y comprobaciones solicitadas correctas. |
+| 2 | Falta configuración o el periodo de entrada es incorrecto. |
+| 3 | La CMF respondió con el código 91 de clave inválida. |
+| 4 | Sin confirmar. Puede deberse a cuota agotada, falta de clave en la petición, problemas de conexión o ausencia de datos verificables. |
+| 5 | La CMF entregó datos con la clave, pero alguna consulta no se pudo validar. |
+
+La [tabla de errores de la CMF](https://api.cmfchile.cl/api-codigos-de-error.html) distingue la cuota agotada (90), la clave inválida (91) y la clave ausente (92). Una caída del servicio o un HTTP 200 sin datos reconocibles no demuestran que la clave esté activa o revocada.
+
+## Desarrollo local
+
+Desde la raíz del repositorio, instala las dependencias en un entorno virtual. En Windows puedes usar `py -3` en lugar de `python`.
+
+```bash
+python -m pip install -r requirements.txt
+python -m unittest discover -s tests -v
+```
+
+El SDK usa la variable de proceso `API_CMF`. Si no existe, lee únicamente esa entrada del archivo local `.env` en la raíz del repositorio con `python-dotenv`. Para ello, copia `.env.example` a `.env` y completa el valor en un editor privado. Conserva vacía la plantilla versionada. Si el directorio se sincroniza con la nube, es preferible usar la variable del sistema. Git ignora los archivos de configuración privada, pero esto no controla la sincronización externa.
+
+La v3 requiere la clave como parámetro de consulta. Evita las trazas de red y los registros de URLs completas en intermediarios. El cliente limita el destino a la API de la CMF, desactiva las redirecciones y comunica errores mediante `CmfError`, con los campos `status` y `code`. Las pruebas automatizadas simulan el transporte y usan valores efímeros.
 
 ## Uso básico
 
-`CmfBancos` es una clase que unifica la funcionalidad de las clases `IndicadoresFinancierosChilenos` y `ReportesBancariosChilenos`, permitiendo un acceso más conveniente a todas las funciones.
-
-La clase `CmfBancos` hereda de ambas clases, por lo que todos los métodos descritos anteriormente para `IndicadoresFinancierosChilenos` y `ReportesBancariosChilenos` están disponibles en una instancia de `CmfBancos`.
-
-Para crear una instancia de `CmfBancos`, necesitas proveer tu API key como un argumento al inicializador. Puedes también proporcionar un tiempo de espera (en segundos) que se utilizará para todas las solicitudes a la API.
-
-Ejemplo de uso:
-
 ```python
 from cmf import CmfBancos
-import os
 
-# Utiliza la variable de entorno CMF_API_KEY para la API key
-api_key = os.getenv("CMF_API_KEY")
-
-# Crea una instancia de CmfBancos
-cmf_client = CmfBancos(api_key)
-
-# Ahora puedes utilizar todos los métodos descritos anteriormente
-dolares = cmf_client.get_dolares(from_="2023/01/01", to_="2023/07/01")
-balance = cmf_client.ac_riesgo_credito(cantidad="12", instituciones="001")
-
-print(dolares)
-print(balance)
+cmf_client = CmfBancos(timeout=20)
+instituciones = cmf_client.instituciones_bancarias(year=2022, month=9)
+balance = cmf_client.bs_institucion(year=2022, month=9, instituciones="001")
+resultados = cmf_client.er_institucion(year=2022, month=9, instituciones="001")
+uf = cmf_client.get_uf_actual()
 ```
 
-Es altamente recomendable guardar tus claves o API kets en tus variables de entorno. Un tutorial corto sobre como hacerlo, lo puedes encontrar en el siguiente [video](https://www.youtube.com/watch?v=IolxqkL7cD8):
-
-[![Demo enviroment variables](https://j.gifs.com/LZlj1D.gif)](https://www.youtube.com/watch?v=IolxqkL7cD8)
+El constructor conserva la opción de recibir la clave en memoria para programas que ya gestionan sus credenciales. Se mantienen los métodos de indicadores y reportes. La respuesta HTTP sin procesar ya no se almacena en el cliente.
 
 ## Documentación de los métodos
 
@@ -167,17 +156,12 @@ Los siguientes son los métodos disponibles en la clase `IndicadoresFinancierosC
 
 ### Reportes Bancarios Chilenos
 
-- `instituciones_bancarias()`: 
+- `instituciones_bancarias(year=None, month=None)`
 
-    No recibe ningún parámetro de entrada. Obtiene el listado completo de instituciones bancarias disponibles en Chile de hace tres meses atrás. 
-
-    Para proximas versiones del paquete se espera incluir la funcionalidad de "viaje en el tiempo", es decir, mostrar las instituciones bancarias chilenas para un periodo especifico en el tiempo (e.g. Mayo de 2013)
-
-    Ejemplo de uso:
+    Lista las instituciones de un mes específico. Sin argumentos consulta tres meses calendario atrás.
 
     ```python
-    instituciones = cmf_client.instituciones_bancarias()
-    print(instituciones)
+    instituciones = cmf_client.instituciones_bancarias(year="2022", month="09")
     ```
 
 - `ac_capital_basico(cantidad:str, instituciones:str)`: 
@@ -204,7 +188,7 @@ Los siguientes son los métodos disponibles en la clase `IndicadoresFinancierosC
 
 - `ac_riesgo_credito(cantidad:str, instituciones:str)`: 
 
-    Obtiene los activos ponderados por riesgo de crédito (IRS) para múltiples períodos de tiempo de las instituciones bancarias especificadas.
+    Obtiene la razón entre el patrimonio efectivo y los activos ponderados por riesgo de crédito (IRS).
 
     Ejemplo de uso:
 
@@ -235,9 +219,9 @@ Los siguientes son los métodos disponibles en la clase `IndicadoresFinancierosC
     print(componentes_todos)
     ```
 
-- `bs_institucion(year:str, instituciones:str)`: 
+- `bs_institucion(year, instituciones, month=None)`
 
-    Obtiene el balance de una institución con resultados para todos los meses del año especificado.
+    Obtiene el balance del año indicado. Al incluir `month`, solicita únicamente ese mes.
 
     Ejemplo de uso:
 
@@ -257,9 +241,9 @@ Los siguientes son los métodos disponibles en la clase `IndicadoresFinancierosC
     print(lista_cuentas)
     ```
 
-- `bs_cuentas_instituciones(year:str, codigo_cuenta:str)`: 
+- `bs_cuentas_instituciones(year, codigo_cuenta, month=None, instituciones=None)`
 
-    Obtiene el detalle de una cuenta del balance durante el año especificado para todas las instituciones.
+    Obtiene una cuenta del balance de todas las instituciones. Admite filtrar por mes y por institución.
 
     Ejemplo de uso:
 
@@ -286,9 +270,9 @@ Los siguientes son los métodos disponibles en la clase `IndicadoresFinancierosC
     print(historico_cuenta)
     ```
 
-- `er_institucion(year:str, instituciones:str)`: 
+- `er_institucion(year, instituciones, month=None)`
 
-    Obtiene el estado de resultados de una institución para el año especificado. Para este metodo es recomendable cambiar el parametro ´´´timeout´´´ a un numero grande (e.g. 10000). Lo anterior se debe a que la respuesta enviada desde la API es muy grande y toma bastante tiempo. Eventualmente la misma API de la CMF puede tener un timeout que aborte la couminicación de la solicitud. **Se recomienda buscar la cuentas de mayor impacto y solicitarlas de manera individual por banco.**
+    Obtiene el estado de resultados del año indicado. Al incluir `month`, solicita únicamente ese mes.
 
     Ejemplo de uso:
 
@@ -299,7 +283,7 @@ Los siguientes son los métodos disponibles en la clase `IndicadoresFinancierosC
 
 - `er_lista_cuentas(year:str, month:str)`: 
 
-    Obtiene la lista de cuentas existentes en el estado de resultados durante el mes y el año especificado. **Considerar que todos los reportes tienen un desface de 3 o 4 meses (trimestre) respecto a la fecha actual.**
+    Obtiene la lista de cuentas existentes en el estado de resultados durante el mes y el año especificado.
 
     Ejemplo de uso:
 

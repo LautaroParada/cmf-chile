@@ -6,7 +6,7 @@ Created on Tue Oct  4 14:28:20 2022
 """
 
 from cmf.request_handler_class import RequestHandler
-from dateutil.relativedelta import relativedelta
+from cmf.request_handler_class.request_handler import BASE_URL
 from datetime import datetime
 
 class IndicadoresFinancierosChilenos(RequestHandler):
@@ -33,6 +33,8 @@ class IndicadoresFinancierosChilenos(RequestHandler):
             ValueError: Si se proporciona una frecuencia inválida.
     
         """
+        from dateutil.relativedelta import relativedelta
+
         today = datetime.today()  # Fecha actual
         year_ago = today - relativedelta(years=1)  # Fecha de hace un año
     
@@ -122,7 +124,7 @@ class IndicadoresFinancierosChilenos(RequestHandler):
         codigo = 'Dolares'
         query_params_ = self.__validador_fechas(query_params)
         self.endpoint = self.__endpoint_builder(
-            "https://api.cmfchile.cl/api-sbifv3/recursos_api/dolar/periodo/{}/{}/dias_i/{}/{}/{}/dias_f/{}",
+            BASE_URL + "/dolar/periodo/{}/{}/dias_i/{}/{}/{}/dias_f/{}",
             query_params_
         )
         return super().handle_request(self.endpoint, query_params_, codigo)
@@ -141,7 +143,7 @@ class IndicadoresFinancierosChilenos(RequestHandler):
         codigo = 'Euros'
         query_params_ = self.__validador_fechas(query_params)
         self.endpoint = self.__endpoint_builder(
-            "https://api.cmfchile.cl/api-sbifv3/recursos_api/euro/periodo/{}/{}/dias_i/{}/{}/{}/dias_f/{}",
+            BASE_URL + "/euro/periodo/{}/{}/dias_i/{}/{}/{}/dias_f/{}",
             query_params_
         )
         return super().handle_request(self.endpoint, query_params_, codigo)
@@ -160,7 +162,7 @@ class IndicadoresFinancierosChilenos(RequestHandler):
         codigo = 'IPCs'
         query_params_ = self.__validador_fechas(query_params, freq='M')
         self.endpoint = self.__endpoint_builder(
-            "https://api.cmfchile.cl/api-sbifv3/recursos_api/ipc/periodo/{}/{}/{}/{}",
+            BASE_URL + "/ipc/periodo/{}/{}/{}/{}",
             query_params_,
             freq='M'
         )
@@ -168,7 +170,7 @@ class IndicadoresFinancierosChilenos(RequestHandler):
 
     def get_tip(self, **query_params):
         """
-        Obtiene los datos de la Tasa de Interés Política Monetaria (TIP) para un período y meses especificados.
+        Obtiene los datos de la Tasa de Interés Promedio (TIP) para un período y meses especificados.
     
         Args:
             **query_params: Los parámetros de consulta, como 'from_' (fecha de inicio) y 'to_' (fecha de fin).
@@ -180,7 +182,7 @@ class IndicadoresFinancierosChilenos(RequestHandler):
         codigo = 'TIPs'
         query_params_ = self.__validador_fechas(query_params, freq='M')
         self.endpoint = self.__endpoint_builder(
-            "https://api.cmfchile.cl/api-sbifv3/recursos_api/tip/periodo/{}/{}/{}/{}",
+            BASE_URL + "/tip/periodo/{}/{}/{}/{}",
             query_params_,
             freq='M'
         )
@@ -200,12 +202,16 @@ class IndicadoresFinancierosChilenos(RequestHandler):
         codigo = 'TMCs'
         query_params_ = self.__validador_fechas(query_params, freq='M')
         self.endpoint = self.__endpoint_builder(
-            "https://api.cmfchile.cl/api-sbifv3/recursos_api/tmc/periodo/{}/{}/{}/{}",
+            BASE_URL + "/tmc/periodo/{}/{}/{}/{}",
             query_params_,
             freq='M'
         )
         return super().handle_request(self.endpoint, query_params_, codigo)
     
+    def get_uf_actual(self):
+        """Obtiene la UF del día mediante una sola consulta."""
+        return super().handle_request(BASE_URL + "/uf", {}, "UFs")
+
     def get_uf(self, **query_params):
         """
         Obtiene los datos de la Unidad de Fomento (UF) para un período y meses especificados.
@@ -220,7 +226,7 @@ class IndicadoresFinancierosChilenos(RequestHandler):
         codigo = 'UFs'
         query_params_ = self.__validador_fechas(query_params, freq='M')
         self.endpoint = self.__endpoint_builder(
-            "https://api.cmfchile.cl/api-sbifv3/recursos_api/uf/periodo/{}/{}/{}/{}",
+            BASE_URL + "/uf/periodo/{}/{}/{}/{}",
             query_params_,
             freq='M'
         )
@@ -240,7 +246,7 @@ class IndicadoresFinancierosChilenos(RequestHandler):
         codigo = 'UTMs'
         query_params_ = self.__validador_fechas(query_params, freq='M')
         self.endpoint = self.__endpoint_builder(
-            "https://api.cmfchile.cl/api-sbifv3/recursos_api/utm/periodo/{}/{}/{}/{}",
+            BASE_URL + "/utm/periodo/{}/{}/{}/{}",
             query_params_,
             freq='M'
         )

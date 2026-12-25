@@ -111,8 +111,24 @@ celerybeat.pid
 # SageMath parsed files
 *.sage.py
 
-# Environments
+# Variables locales y respaldos con credenciales
 .env
+.env.*
+*.env
+*.env.*
+.env~
+!/.env.example
+.envrc
+secrets/
+.secrets/
+secrets.*
+credentials.*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Environments
 .venv
 env/
 venv/

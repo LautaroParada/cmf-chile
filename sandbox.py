@@ -1,57 +1,145 @@
-# -*- coding: utf-8 -*-
-"""
-Created on Tue Oct  4 15:24:05 2022
+"""Prueba local de solo lectura para CMF Bancos v3. Nunca imprime solicitudes."""
 
-@author: lauta
-"""
-
+import argparse
 import os
-api_key_ = os.environ['API_CMF']
+import sys
+from datetime import date, datetime
 
-from cmf import CmfBancos
-cliente = CmfBancos(api_key_)
+from cmf import CmfBancos, CmfError
 
-#%% Testeando los indicadores financieros
 
-# Casos del dolar
-# Sin argumentos
-# Solo con from_ -> desde el from_ hasta la fecha de hoy
-# Solo con to_ -> si el to_ es menor a hoy, se ocupa el to_ como "hoy" y se le resta un año
-# Ambos -> El from_ debe ser menor que el to_ 
-resp = cliente.get_dolares(to_='2012/09/18', from_='2005/10/24')
-resp = cliente.get_euros(to_='2005/05/17')
-resp = cliente.get_ipc(to_='2009/05', from_='2000/01')
-resp = cliente.get_tip()
-resp = cliente.get_tmc(to_='2000/01', from_='1998/01')
-resp = cliente.get_uf()
-resp = cliente.get_utm()
+def _entorno_windows():
+    # Las consolas abiertas antes de guardar la variable pueden no heredarla.
+    if sys.platform != "win32" or "API_CMF" in os.environ:
+        return
+    import winreg
 
-#%% Testeando los reportes bancarios
+    for hive, path in (
+        (winreg.HKEY_CURRENT_USER, "Environment"),
+        (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+    ):
+        try:
+            with winreg.OpenKey(hive, path) as registry:
+                value, kind = winreg.QueryValueEx(registry, "API_CMF")
+            if kind in (winreg.REG_SZ, winreg.REG_EXPAND_SZ) and value.strip():
+                os.environ["API_CMF"] = value
+                return
+        except OSError:
+            continue
 
-# Bancos Disponibles para el mercado chileno
-resp = cliente.instituciones_bancarias()
 
-# Adecuacion de capital - EL ULTIMO MES DISPONIBLE ES 2020/11
-resp = cliente.ac_capital_basico(cantidad='12', instituciones='001')
-resp = cliente.ac_patrimonio_efectivo(cantidad='30', instituciones='001')
-resp = cliente.ac_riesgo_credito(cantidad='30', instituciones='001')
-resp = cliente.ac_capital_activos(cantidad='30', instituciones='001')
-resp = cliente.ac_componentes_todos(year='2020', month='11', instituciones='001')
+def _periodo_reciente():
+    today = date.today()
+    year, offset = divmod(today.year * 12 + today.month - 3, 12)
+    return date(year, offset + 1, 1)
 
-# Balances bancarios
-resp = cliente.bs_institucion(instituciones='001', year='2023') # Timeout error
-resp = cliente.bs_lista_cuentas(year='2022', month='09') # funciona con 1 o 2 meses de retraso
-resp = cliente.bs_cuentas_instituciones(year='2022', codigo_cuenta='246000304')
-resp = cliente.bs_historico_cuenta_institucion(periodo='periodo3', month='06', 
-                                              codigo_cuenta='246000304',
-                                              instituciones='001')
 
-# Estado de Resultados
-resp = cliente.er_institucion(instituciones='001', year='2022') # Timeout error
-resp = cliente.er_lista_cuentas(year='2023', month='01')
-resp = cliente.er_cuenta_instituciones(year='2023', month='01', codigo_cuenta='431850214')
+def _mes(row):
+    try:
+        period = row.get("Periodo") or row
+        return date(int(period["Anho"]), int(period["Mes"]), 1)
+    except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
+        return None
 
-# Fichas Bancarias
-resp = cliente.fb_perfil_institucion(year='2022', month='10', instituciones='001')
-resp = cliente.fb_accionistas_institucion(year='2022', month='10', instituciones='001')
-resp = cliente.fb_ejecutivos_institucion(year='2022', month='10', instituciones='001')
+
+def _revisar(tipo, datos, periodo):
+    if isinstance(datos, dict):
+        datos = [datos]
+    if not isinstance(datos, list) or not datos:
+        raise CmfError("Sin registros verificables.", 200)
+    rows = [r for r in datos if isinstance(r, dict)]
+    if tipo == "UF":
+        for r in rows:
+            try:
+                fecha = date.fromisoformat(r["Fecha"])
+                if r.get("Valor") not in (None, ""):
+                    return f"UF del {fecha.isoformat()}"
+            except (KeyError, ValueError, TypeError):
+                continue
+    elif tipo == "Instituciones":
+        codigos = {str(r["CodigoInstitucion"]) for r in rows if r.get("CodigoInstitucion") is not None}
+        if codigos:
+            return f"Códigos de institución recibidos: {len(codigos)}"
+    elif tipo == "Capital básico":
+        periodos = [m for m in map(_mes, rows) if m]
+        if periodos:
+            return f"último periodo devuelto {max(periodos):%Y-%m}"
+    else:
+        cuentas = {r["CodigoCuenta"] for r in rows if r.get("CodigoCuenta")
+                   and str(r.get("CodigoInstitucion")).zfill(3) == "001"
+                   and _mes(r) == periodo and r.get("MonedaTotal") not in (None, "")}
+        if cuentas:
+            return f"Banco 001, cuentas con saldo informado: {len(cuentas)}"
+    raise CmfError("No se pudo verificar el contenido o el periodo.", 200)
+
+
+def diagnostico(cliente, periodo, solo_clave=False):
+    filtros = dict(year=periodo.year, month=f"{periodo.month:02d}")
+    consultas = [
+        ("Instituciones", periodo, lambda: cliente.instituciones_bancarias(**filtros)),
+        ("UF", None, cliente.get_uf_actual),
+        ("Balance", periodo, lambda: cliente.bs_institucion(instituciones="001", **filtros)),
+        ("Resultados", periodo, lambda: cliente.er_institucion(instituciones="001", **filtros)),
+        ("Capital básico", None, lambda: cliente.ac_capital_basico(cantidad="1", instituciones="001")),
+    ]
+    referencia = date(2022, 9, 1)
+    if periodo != referencia:
+        consultas.append(("Instituciones", referencia,
+                          lambda: cliente.instituciones_bancarias(year=2022, month="09")))
+
+    exitos = 0
+    for tipo, mes, consulta in consultas:
+        etiqueta = f"{tipo} {mes:%Y-%m}" if mes else tipo
+        try:
+            detalle = _revisar(tipo, consulta(), mes)
+        except CmfError as error:
+            estado = f"HTTP {error.status}" if error.status else "sin respuesta HTTP"
+            if error.code is not None:
+                estado += f", CMF {error.code}"
+            print(f"{etiqueta} | {estado} | {error}", flush=True)
+            if error.code in (90, 91, 92) or error.status == 429:
+                if exitos:
+                    print("API_CMF aceptada antes de la interrupción. Cobertura parcial.")
+                    return 5
+                if error.code == 91:
+                    print("API_CMF rechazada por la CMF.")
+                    return 3
+                print("Estado de API_CMF sin confirmar.")
+                return 4
+        else:
+            exitos += 1
+            print(f"{etiqueta} | HTTP 200 | {detalle}", flush=True)
+            if solo_clave:
+                break
+    if not exitos:
+        print("Estado de API_CMF sin confirmar. No hubo datos verificables.")
+        return 4
+    print("API_CMF aceptada por la CMF.")
+    if not solo_clave and exitos < len(consultas):
+        print("Cobertura parcial. Revisa las consultas sin datos verificables.")
+        return 5
+    return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--periodo", metavar="AAAA-MM",
+                        help="Mes bancario de prueba. Por defecto, hace dos meses.")
+    parser.add_argument("--solo-clave", action="store_true",
+                        help="Terminar al recibir el primer resultado verificable.")
+    args = parser.parse_args(argv)
+    try:
+        periodo = datetime.strptime(args.periodo, "%Y-%m").date() if args.periodo else _periodo_reciente()
+    except ValueError:
+        parser.error("Usa un periodo válido en formato AAAA-MM.")
+    _entorno_windows()
+    try:
+        cliente = CmfBancos(timeout=12)
+    except CmfError as error:
+        print(error)
+        return 2
+    return diagnostico(cliente, periodo, args.solo_clave)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

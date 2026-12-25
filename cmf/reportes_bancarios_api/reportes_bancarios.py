@@ -6,7 +6,8 @@ Created on Fri Oct  7 08:26:36 2022
 """
 
 from cmf.request_handler_class import RequestHandler
-from datetime import datetime, timedelta
+from datetime import date
+from cmf.request_handler_class.request_handler import BASE_URL
 
 class ReportesBancariosChilenos(RequestHandler):
     def __init__(self, api_key:str, timeout:int):
@@ -20,10 +21,10 @@ class ReportesBancariosChilenos(RequestHandler):
         super().__init__(api_key, timeout)
         # URL raices de cada endpoint
         self.URL_CALL = None # ruta final para solicitar datos a la API
-        self.ROOT_ADECUACION = 'https://api.cmfchile.cl/api-sbifv3/recursos_api/adecuacion'
-        self.BALANCES_BANCOS = 'https://api.cmfchile.cl/api-sbifv3/recursos_api/balances'
-        self.ROOT_FICHAS = 'https://api.cmfchile.cl/api-sbifv3/recursos_api'
-        self.ROOT_ESTADO_RESULTADOS = 'https://api.cmfchile.cl/api-sbifv3/recursos_api/resultados'
+        self.ROOT_ADECUACION = BASE_URL + "/adecuacion"
+        self.BALANCES_BANCOS = BASE_URL + "/balances"
+        self.ROOT_FICHAS = BASE_URL
+        self.ROOT_ESTADO_RESULTADOS = BASE_URL + "/resultados"
         
         
     # ----------------------------------------
@@ -40,51 +41,30 @@ class ReportesBancariosChilenos(RequestHandler):
         """
         self.URL_CALL = f"{root}{endpoint}"
 
-    def __obtener_mes_y_anio_hace_tres_meses(self):
-        """
-        Obtiene el mes y el año de hace tres meses atrás con base en la fecha actual.
-    
-        Returns:
-            str: El mes en formato 0X, donde X es un número de 1 a 9.
-            int: El año de hace tres meses atrás.
-        """
-        # Obtener la fecha actual
-        fecha_actual = datetime.now()
-    
-        # Restar 3 meses a la fecha actual
-        fecha_hace_tres_meses = fecha_actual - timedelta(days=3 * 30)
-    
-        # Obtener el mes y el año de hace tres meses
-        mes_hace_tres_meses = fecha_hace_tres_meses.strftime("%m")
-        anio_hace_tres_meses = fecha_hace_tres_meses.year
-    
-        return mes_hace_tres_meses, anio_hace_tres_meses
+    @staticmethod
+    def _periodo(params):
+        year = int(params["year"])
+        month = params.get("month")
+        if month is None:
+            return f"{year:04d}"
+        return date(year, int(month), 1).strftime("%Y/%m")
 
-    
-    # ----------------------------------------
-    # Metodos para solicitar datos a la API
-    # ----------------------------------------
-    
     def instituciones_bancarias(self, **query_params):
-        """
-        Obtener el listado completo de instituciones bancarias de hace tres meses atrás.
-        
-        Args:
-            query_params: Parámetros adicionales de consulta (opcional).
-        
-        Returns:
-            dict: Los datos de las instituciones bancarias.
-        """
-        mes_ref, anio_ref = self.__obtener_mes_y_anio_hace_tres_meses()
-        
-        codigo = 'DescripcionesCodigosDeInstituciones'
-        self.__endpoint_builder(
-            self.BALANCES_BANCOS,
-            f"/{anio_ref}/{mes_ref}/instituciones"
-            )
-        return super().handle_request(self.URL_CALL, query_params, codigo)
+        """Lista del mes indicado. Por defecto, tres meses calendario atrás."""
+        year = query_params.get("year")
+        month = query_params.get("month")
+        if year is None and month is None:
+            today = date.today()
+            year, offset = divmod(today.year * 12 + today.month - 1 - 3, 12)
+            month = offset + 1
+        if year is None or month is None:
+            raise ValueError("Indica year y month juntos.")
+        periodo = self._periodo({"year": year, "month": month})
+        self.__endpoint_builder(self.BALANCES_BANCOS, f"/{periodo}/instituciones")
+        return super().handle_request(
+            self.URL_CALL, query_params, "DescripcionesCodigosDeInstituciones"
+        )
 
-    
     # ----------------------------------------
     # Adecuacion de Capital
     # ----------------------------------------
@@ -125,7 +105,7 @@ class ReportesBancariosChilenos(RequestHandler):
     
     def ac_riesgo_credito(self, **query_params):
         """
-        Obtiene los activos ponderados por riesgo de crédito (IRS) para múltiples períodos de tiempo de las instituciones bancarias especificadas.
+        Obtiene la razón entre patrimonio efectivo y activos ponderados por riesgo de crédito (IRS).
     
         Args:
             query_params: Parámetros adicionales de consulta, incluyendo 'cantidad' y 'instituciones'.
@@ -181,7 +161,7 @@ class ReportesBancariosChilenos(RequestHandler):
     
     def bs_institucion(self, **query_params):
         """
-        Obtiene el balance de una institución con resultados para todos los meses del año especificado.
+        Obtiene el balance anual o el del mes indicado mediante month.
     
         Args:
             query_params: Parámetros adicionales de consulta, incluyendo 'year' y 'instituciones'.
@@ -192,7 +172,7 @@ class ReportesBancariosChilenos(RequestHandler):
         codigo = 'CodigosBalances'
         self.__endpoint_builder(
             self.BALANCES_BANCOS,
-            f"/{query_params['year']}/instituciones/{query_params['instituciones']}"
+            f"/{self._periodo(query_params)}/instituciones/{query_params['instituciones']}"
         )
         return super().handle_request(self.URL_CALL, query_params, codigo)
     
@@ -215,7 +195,7 @@ class ReportesBancariosChilenos(RequestHandler):
     
     def bs_cuentas_instituciones(self, **query_params):
         """
-        Obtiene el detalle de una cuenta del balance durante el año especificado para todas las instituciones.
+        Obtiene una cuenta del balance por año o mes, con filtro opcional de institución.
     
         Args:
             query_params: Parámetros adicionales de consulta, incluyendo 'year' y 'codigo_cuenta'.
@@ -224,10 +204,10 @@ class ReportesBancariosChilenos(RequestHandler):
             dict: Los datos del detalle de la cuenta del balance durante el año especificado para todas las instituciones.
         """
         codigo = 'CodigosBalances'
-        self.__endpoint_builder(
-            self.BALANCES_BANCOS,
-            f"/{query_params['year']}/cuentas/{query_params['codigo_cuenta']}"
-        )
+        path = f"/{self._periodo(query_params)}/cuentas/{query_params['codigo_cuenta']}"
+        if query_params.get("instituciones") is not None:
+            path += f"/instituciones/{query_params['instituciones']}"
+        self.__endpoint_builder(self.BALANCES_BANCOS, path)
         return super().handle_request(self.URL_CALL, query_params, codigo)
     
     def bs_historico_cuenta_institucion(self, **query_params):
@@ -254,7 +234,7 @@ class ReportesBancariosChilenos(RequestHandler):
     
     def er_institucion(self, **query_params):
         """
-        Obtiene el estado de resultados de una institución para el año especificado.
+        Obtiene el estado de resultados anual o el del mes indicado mediante month.
     
         Args:
             query_params: Parámetros adicionales de consulta, incluyendo 'year' y 'instituciones'.
@@ -265,7 +245,7 @@ class ReportesBancariosChilenos(RequestHandler):
         codigo = 'CodigosEstadosDeResultado'
         self.__endpoint_builder(
             self.ROOT_ESTADO_RESULTADOS, 
-            f"/{query_params['year']}/instituciones/{query_params['instituciones']}"
+            f"/{self._periodo(query_params)}/instituciones/{query_params['instituciones']}"
         )
         return super().handle_request(self.URL_CALL, query_params, codigo)
     
