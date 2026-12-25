@@ -135,7 +135,15 @@ La propuesta mantiene `from cmf import CmfBancos` y la posición de `api_key` y 
 | `er_institucion`, `er_cuenta_instituciones` | `income_statement` | Indicar los filtros del estado de resultados. |
 | `fb_perfil_institucion`, `fb_accionistas_institucion`, `fb_ejecutivos_institucion` | `profile`, `shareholders`, `officers` | Revisar FIC-03 antes de anunciar equivalencia. |
 
-El consumidor que leía directamente una lista de códigos ahora debe seleccionar, cuando corresponda, `respuesta["CodigosBalances"]` en la raíz. Documentar casos sin equivalencia exacta, fechas antes inferidas, excepciones y ejemplos de transición para cada método. La equivalencia de intención no garantiza idéntico resultado.
+El [cliente de reportes de referencia](https://github.com/LautaroParada/cmf-chile/blob/c347efed9e8cda359e5ec13ecc6f8f859db539d9/cmf/reportes_bancarios_api/reportes_bancarios.py) extraía secciones distintas para el balance y el catálogo de cuentas. Estos ejemplos muestran cómo recuperar cada sección desde la respuesta completa cuando la CMF mantiene ese campo.
+
+| Llamada anterior | Llamada propuesta que devuelve la raíz | Acceso de la aplicación al dato anterior |
+| --- | --- | --- |
+| `bs_institucion(year=2025, instituciones="001")` | `balance(year=2025, bank="001")` | `respuesta["CodigosBalances"]` |
+| `bs_lista_cuentas(year=2025, month="09")` | `accounts(statement="balance", year=2025, month=9)` | `respuesta["DescripcionesCodigosContables"]` |
+| `er_institucion(year=2025, instituciones="001")` | `income_statement(year=2025, bank="001")` | `respuesta["CodigosEstadosDeResultado"]` |
+
+La selección de esa sección corresponde al consumidor. Documentar casos sin equivalencia exacta, fechas antes inferidas, excepciones y ejemplos de transición para cada método. La equivalencia de intención no garantiza idéntico resultado.
 
 1. Aprobar explícitamente el contrato y conservar el punto de partida. Hasta entonces solo se revisan estos documentos.
 2. Implementar en la rama aislada y ejecutar pruebas de contrato, migración y distribución. Las comprobaciones en vivo requieren activación expresa.

@@ -14,6 +14,7 @@ En una respuesta JSON exitosa el cliente SHALL devolver el valor raíz decodific
 
 - **WHEN** Bancos devuelve `CodigosBalances` junto con otro campo
 - **THEN** el resultado contiene ambos campos y no se reduce al contenido de `CodigosBalances`
+- **AND** el mismo principio conserva `DescripcionesCodigosContables` en el catálogo de cuentas y `CodigosEstadosDeResultado` en resultados, sin renombrar ni exigir esos campos en otras respuestas
 - **AND** el código `"001"` y el monto textual `"1.000,00"` siguen siendo cadenas
 
 #### Scenario: Tipos y precisión
