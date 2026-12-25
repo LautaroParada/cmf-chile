@@ -10,7 +10,8 @@ En Bancos v3, pequeños cambios de filtros exigen rutas distintas. Un paquete p�
 - Cubrir todas las operaciones públicas documentadas de Bancos v3 y APIBEST v1. Una tabla enlaza operación, filtros, plantilla, fuente y prueba. Un método resuelve varias rutas sin seleccionar otra API.
 - Devolver el JSON completo por defecto y permitir el cuerpo en bytes. Conservar metadatos, nulos, duplicados, orden de registros y tipos de origen. Mantener XML y JSONP de v3 como bytes, sin ejecutar contenido.
 - Establecer límites de tiempo, errores seguros, reintentos optativos y una instalación reproducible en entornos limpios.
-- **BREAKING** Se propone una versión mayor con nombres y parámetros explícitos, respuesta completa en lugar de una sección extraída y mínimo Python 3.11. Se conserva el import de `CmfBancos`. La transición de los métodos anteriores requiere una guía de migración y aprobación expresa. También se propone reducir el tiempo de espera predeterminado de 1000 a 20 segundos por intento.
+- **BREAKING** Se acordaron cuatro decisiones para la versión mayor. Adoptar Python 3.11 como mínimo, migrar los nombres públicos al inglés retirando los anteriores, entregar el JSON completo y usar 20 segundos por defecto por intento. Se conserva el import de `CmfBancos`. Se requiere una guía de migración para los 23 métodos previos.
+- Incorporar las conclusiones del [diagnóstico de Bancos](routes.md) en una interfaz de 13 métodos. Se proponen 116 combinaciones de consulta de las 117 registradas. Solo `TMC-04`, posteriores a un mes, queda en espera de evidencia. La consulta anual de TMC es independiente.
 
 ## Capabilities
 
@@ -32,4 +33,4 @@ Base de revisión [main en c347efe](https://github.com/LautaroParada/cmf-chile/t
 
 Quedan fuera REDEC, selección automática de fuentes, consultas masivas implícitas, IA, búsqueda semántica, almacenamiento, caché de datos, conversiones a DataFrame, deduplicación y análisis financiero. La aplicación consumidora decide qué hacer con los datos.
 
-**Estado** — Borrador para revisión. Esta entrega contiene la especificación y la protección de variantes privadas de `.env` en `.gitignore`. Se necesitan instrucciones posteriores para implementar, fusionar o publicar.
+**Estado** — Segunda revisión para aprobación del contrato completo. El diagnóstico local de 34 solicitudes resolvió nueve de las diez discrepancias iniciales y parte de la décima. Los recuentos describen el alcance del diseño. La implementación, la fusión y la publicación siguen pendientes. La protección de archivos privados en `.gitignore` se conserva.

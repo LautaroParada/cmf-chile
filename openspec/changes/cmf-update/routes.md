@@ -1,32 +1,51 @@
 # Matriz de rutas y pruebas de contrato
 
-Corte documental del 25 de diciembre de 2026. El objetivo es cubrir todas las operaciones públicas documentadas de ambas versiones. Esta matriz es la base de diseño y revisión. No se han ejecutado pruebas de red para esta propuesta.
+Revisión del 25 de diciembre de 2026, a partir de [la matriz inicial](https://github.com/LautaroParada/cmf-chile/blob/0b904423ab66e9d4cf0993ce6153d18b3d588a96/openspec/changes/cmf-update/routes.md) y el resumen del diagnóstico local aportado por el propietario. El alcance propuesto comprende **116 combinaciones en 13 métodos**. Las pruebas del paquete siguen pendientes.
 
-| Proveedor | Métodos de consulta | Variantes candidatas | D | C |
-| --- | ---: | ---: | ---: | ---: |
-| Bancos v3 | 10 | 109 | 99 | 10 |
-| APIBEST v1 | 3 | 6 | 6 | 0 |
-| Total | 13 | 115 | 105 | 10 |
+| Proveedor | Métodos | Registradas | D | V | P | En alcance |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Bancos v3 | 10 | 111 | 99 | 11 | 1 | 110 |
+| APIBEST v1 | 3 | 6 | 6 | 0 | 0 | 6 |
+| Total | 13 | 117 | 105 | 11 | 1 | 116 |
 
 ## Cómo se lee
 
-Cada fila representa una combinación distinta de recurso y filtros, con un ejemplo concreto. El identificador se conserva en la prueba futura `test_route[ID]` y en el registro de comprobaciones reales. Se compara el método GET, el host, la ruta exacta, los filtros de formato y el canal de autenticación. El valor de una clave nunca forma parte del registro. Las muestras ilustran el armado de la URL y no garantizan datos para un periodo o código concreto.
+Cada fila identifica una combinación de recurso y filtros, con un ejemplo concreto. El ID se conserva en la prueba futura `test_route[ID]`. Comparar método GET, host, ruta exacta, filtros de formato y canal de autenticación sin registrar credenciales. La decisión de alcance se separa del resultado de una prueba del SDK.
 
-- **D** significa que la fuente enlazada permite definir la forma de la consulta. Falta probar el contrato y separar esa evidencia de la disponibilidad real de datos.
-- **C** identifica una contradicción entre la plantilla, el ejemplo o la base actual. El sufijo es una hipótesis. Hasta resolverla, la prueba debe comprobar el rechazo local sin tráfico. Para habilitarla se exige fuente corregida o evidencia autorizada, revisión del cambio y prueba del sufijo definitivo.
+- **D · Documentada**. Se mantiene por su ficha oficial y queda en alcance. Esta categoría incluye formas usadas como controles y operaciones ajenas al contraste de discrepancias. No permite inferir qué porcentaje se verificó en vivo.
+- **V · Contrastada**. Forma elegida para una de las diez discrepancias tras observar el comportamiento indicado en el diagnóstico. En alcance para la implementación. La evidencia está limitada a las muestras descritas.
+- **P · Pendiente**. Sufijo candidato excluido de los envíos del SDK. El contrato exige una prueba negativa sin tráfico. Su habilitación requiere una revisión posterior con evidencia suficiente. Solo afecta al selector preciso de la fila.
+
 - Los prefijos son `https://api.cmfchile.cl/api-sbifv3/recursos_api/` y `https://apibest.cmfchile.cl/api/v1/`. Las rutas se muestran sin la consulta de autenticación ni las cabeceras. Véanse [diseño](design.md) y [credenciales](specs/client-auth/spec.md).
 - Se cuenta una forma por recurso y selector. Variar banco, código, fecha, cantidad, formato o valor de `periodo1` a `periodo3` dentro de una misma forma no añade una fila. Una misma plantilla repetida en la guía cuenta una vez. Los nombres de series y cuadros son datos.
 - La fecha explícita se envía con la precisión pedida. En estados, `periodo1`, `periodo2` y `periodo3` son selectores históricos del proveedor. El SDK no calcula sus años ni emula una consulta histórica con llamadas individuales.
 
-## Discrepancias que requieren resolución
+## Resolución de las diez discrepancias
 
-| ID | Contraste requerido |
-| --- | --- |
-| FIC-03 | Confirmar la barra final de integrantes. La plantilla y el ejemplo de la ficha difieren. |
-| EUR-11 | La plantilla de rango diario presenta campos contiguos, el ejemplo usa segmentos numéricos y el cliente anterior utiliza `dias_i` y `dias_f`. Confirmar separadores y marcadores. |
-| IPC-05, UTM-05 | Verificar la separación de `posteriores` y el año en la variante mensual. |
-| IPC-08, IPC-09, UTM-08, UTM-09 | La plantilla muestra `anteriores` y el ejemplo de intervalo usa `periodo`. Verificar por indicador y granularidad. |
-| TIP-04, TMC-04 | Contrastar la forma anual de la plantilla con el ejemplo mensual de `posteriores`. Si ambas son válidas, registrar filas separadas. |
+El resumen de la ejecución local del 25 de diciembre de 2026 informó **9 resueltas, 1 parcial y 0 sin evaluar**. Se hicieron 34 envíos con Python 3.13.15. Hubo 25 respuestas HTTP 200 verificadas, 4 redirecciones 302 sin seguir, 4 respuestas 404 con código CMF 71 y 1 fallo de protocolo sin estado HTTP interpretable. Son 34 envíos, incluidos controles y alternativas. El informe resumido es la fuente de estos resultados. Esta revisión no vuelve a ejecutar las solicitudes ni certifica los archivos brutos.
+
+Las 115 combinaciones iniciales incluían los selectores mensuales de TIP y TMC. Se conservan sus IDs y se añaden dos selectores anuales, `TIP-06` y `TMC-06`. Hay 11 formas seleccionadas entre las 12 asociadas a los diez casos originales. Las dos grafías equivalentes de FIC-03 cuentan una sola vez. Los 105 casos documentados fuera de la discrepancia siguen en la matriz.
+
+| Caso original | Decisión para el SDK | Evidencia y límite de la conclusión |
+| --- | --- | --- |
+| FIC-03 | Usar integrantes sin barra final. | Ambas formas coincidieron para dos bancos y periodos. La elección evita una segunda URL para la misma operación. |
+| EUR-11 | Usar `dias_i` y `dias_f`, como el cliente de referencia. | 25 cotizaciones esperadas entre el 2 de septiembre y el 8 de octubre de 2025. Las dos formas sin marcadores redirigieron con 302. |
+| IPC-05 | Separar el año y el mes en `posteriores`. | 14 meses concordantes. Se rechazó la forma concatenada. |
+| IPC-08 | Usar `periodo` con ambos pares año y mes. | Septiembre y octubre de 2025. La alternativa `anteriores` redirigió con 302. |
+| IPC-09 | Usar `periodo` con ambos años. | 24 meses en 2024 y 2025. La alternativa fue rechazada. |
+| UTM-05 | Separar el año y el mes en `posteriores`. | 15 meses contrastables y una observación de enero de 2027 fuera de la ventana de control. Conservarla completa sin dar su valor por verificado. |
+| UTM-08 | Usar `periodo` con ambos pares año y mes. | Los dos meses solicitados. La alternativa `anteriores` redirigió con 302. |
+| UTM-09 | Usar `periodo` con ambos años. | 24 meses en 2024 y 2025. La alternativa fue rechazada. |
+| TIP-04 | Conservar el selector mensual y añadir TIP-06 anual. | Los filtros de septiembre de 2025 y del año 2025 devolvieron respectivamente 180 y 144 registros. Cada respuesta coincidió con su propio control. |
+| TMC-04 | Añadir TMC-06 anual. Mantener TMC-04 mensual en P. | La variante anual entregó 144 registros. La mensual no produjo una respuesta HTTP interpretable. No se conoce la causa ni se ha demostrado que la ruta sea inválida. |
+
+### Criterio para resolver TMC-04
+
+Contrastar `tmc/posteriores/2025/09` y otro corte mensual discriminante con los registros de control publicados para 2025 y 2026. Comprobar por fecha de observación, tipo de tasa y valor, con multiplicidad. Comparar el tramo adicional de 2025 con el control anual y separar cualquier fecha posterior a la ventana. Un recuento de 180 tomado de TIP no es un criterio válido para TMC.
+
+Para pasar de P a V, registrar respuestas directas legibles con filtros efectivos, explicar cualquier discrepancia entre transportes y reproducir el resultado con el transporte previsto. Si fallan los controles o solo se observa otro fallo de protocolo, conservar P. Si se demuestra que el servicio no acepta ese selector, documentar la exclusión. Cualquier cambio necesita revisión de matriz, contrato y prueba correspondiente. Nunca sustituir por la consulta anual ni descargar un rango para filtrarlo localmente.
+
+Los conteos de cada muestra sirven como evidencia histórica. Las pruebas en vivo deben comparar el contenido disponible en la fecha de ejecución. No fijar esos conteos como límites del servicio. Los filtros se validan sobre respuestas, sin alterar los datos entregados.
 
 ## Límites del inventario
 
@@ -71,7 +90,7 @@ Cada fila representa una combinación distinta de recurso y filtros, con un ejem
 | --- | --- | --- | --- |
 | FIC-01 | `profile(bank="001", year=2025, month=9)` | `perfil/instituciones/001/2025/09` | D |
 | FIC-02 | `shareholders(bank="001", year=2025, month=9)` | `accionistas/instituciones/001/anhos/2025/meses/09/ficha` | D |
-| FIC-03 | `officers(bank="001", year=2025, month=9)` | `integrantes/instituciones/001/anhos/2025/meses/09` | C |
+| FIC-03 | `officers(bank="001", year=2025, month=9)` | `integrantes/instituciones/001/anhos/2025/meses/09` | V |
 
 ## CAP · [Adecuación de capital](https://api.cmfchile.cl/documentacion/Adecuacion-Capital.html)
 
@@ -130,7 +149,7 @@ Cada fila representa una combinación distinta de recurso y filtros, con un ejem
 | EUR-08 | `indicator("euro", before="2025")` | `euro/anteriores/2025` | D |
 | EUR-09 | `indicator("euro", before="2025-09")` | `euro/anteriores/2025/09` | D |
 | EUR-10 | `indicator("euro", before="2025-09-02")` | `euro/anteriores/2025/09/dias/02` | D |
-| EUR-11 | `indicator("euro", start="2025-09-02", end="2025-10-08")` | `euro/periodo/2025/09/02/2025/10/08` | C |
+| EUR-11 | `indicator("euro", start="2025-09-02", end="2025-10-08")` | `euro/periodo/2025/09/dias_i/02/2025/10/dias_f/08` | V |
 | EUR-12 | `indicator("euro", start="2025-09", end="2025-10")` | `euro/periodo/2025/09/2025/10` | D |
 | EUR-13 | `indicator("euro", start="2024", end="2025")` | `euro/periodo/2024/2025` | D |
 
@@ -142,11 +161,11 @@ Cada fila representa una combinación distinta de recurso y filtros, con un ejem
 | IPC-02 | `indicator("ipc", period="2025")` | `ipc/2025` | D |
 | IPC-03 | `indicator("ipc", period="2025-09")` | `ipc/2025/09` | D |
 | IPC-04 | `indicator("ipc", after="2025")` | `ipc/posteriores/2025` | D |
-| IPC-05 | `indicator("ipc", after="2025-09")` | `ipc/posteriores/2025/09` | C |
+| IPC-05 | `indicator("ipc", after="2025-09")` | `ipc/posteriores/2025/09` | V |
 | IPC-06 | `indicator("ipc", before="2025")` | `ipc/anteriores/2025` | D |
 | IPC-07 | `indicator("ipc", before="2025-09")` | `ipc/anteriores/2025/09` | D |
-| IPC-08 | `indicator("ipc", start="2025-09", end="2025-10")` | `ipc/periodo/2025/09/2025/10` | C |
-| IPC-09 | `indicator("ipc", start="2024", end="2025")` | `ipc/periodo/2024/2025` | C |
+| IPC-08 | `indicator("ipc", start="2025-09", end="2025-10")` | `ipc/periodo/2025/09/2025/10` | V |
+| IPC-09 | `indicator("ipc", start="2024", end="2025")` | `ipc/periodo/2024/2025` | V |
 
 ## TIP · [Tasa de interés promedio](https://api.cmfchile.cl/documentacion/TIP.html)
 
@@ -155,8 +174,9 @@ Cada fila representa una combinación distinta de recurso y filtros, con un ejem
 | TIP-01 | `indicator("tip", period="2025")` | `tip/2025` | D |
 | TIP-02 | `indicator("tip", period="2025-09")` | `tip/2025/09` | D |
 | TIP-03 | `indicator("tip", before="2025-09")` | `tip/anteriores/2025/09` | D |
-| TIP-04 | `indicator("tip", after="2025-09")` | `tip/posteriores/2025/09` | C |
+| TIP-04 | `indicator("tip", after="2025-09")` | `tip/posteriores/2025/09` | V |
 | TIP-05 | `indicator("tip", start="2025-09", end="2025-10")` | `tip/periodo/2025/09/2025/10` | D |
+| TIP-06 | `indicator("tip", after="2025")` | `tip/posteriores/2025` | V |
 
 ## TMC · [Tasa de interés máxima convencional](https://api.cmfchile.cl/documentacion/TMC.html)
 
@@ -165,8 +185,9 @@ Cada fila representa una combinación distinta de recurso y filtros, con un ejem
 | TMC-01 | `indicator("tmc", period="2025")` | `tmc/2025` | D |
 | TMC-02 | `indicator("tmc", period="2025-09")` | `tmc/2025/09` | D |
 | TMC-03 | `indicator("tmc", before="2025-09")` | `tmc/anteriores/2025/09` | D |
-| TMC-04 | `indicator("tmc", after="2025-09")` | `tmc/posteriores/2025/09` | C |
+| TMC-04 | `indicator("tmc", after="2025-09")` | `tmc/posteriores/2025/09` | P |
 | TMC-05 | `indicator("tmc", start="2025-09", end="2025-10")` | `tmc/periodo/2025/09/2025/10` | D |
+| TMC-06 | `indicator("tmc", after="2025")` | `tmc/posteriores/2025` | V |
 
 ## UF · [Unidad de fomento](https://api.cmfchile.cl/documentacion/UF.html)
 
@@ -193,11 +214,11 @@ Cada fila representa una combinación distinta de recurso y filtros, con un ejem
 | UTM-02 | `indicator("utm", period="2025")` | `utm/2025` | D |
 | UTM-03 | `indicator("utm", period="2025-09")` | `utm/2025/09` | D |
 | UTM-04 | `indicator("utm", after="2025")` | `utm/posteriores/2025` | D |
-| UTM-05 | `indicator("utm", after="2025-09")` | `utm/posteriores/2025/09` | C |
+| UTM-05 | `indicator("utm", after="2025-09")` | `utm/posteriores/2025/09` | V |
 | UTM-06 | `indicator("utm", before="2025")` | `utm/anteriores/2025` | D |
 | UTM-07 | `indicator("utm", before="2025-09")` | `utm/anteriores/2025/09` | D |
-| UTM-08 | `indicator("utm", start="2025-09", end="2025-10")` | `utm/periodo/2025/09/2025/10` | C |
-| UTM-09 | `indicator("utm", start="2024", end="2025")` | `utm/periodo/2024/2025` | C |
+| UTM-08 | `indicator("utm", start="2025-09", end="2025-10")` | `utm/periodo/2025/09/2025/10` | V |
+| UTM-09 | `indicator("utm", start="2024", end="2025")` | `utm/periodo/2024/2025` | V |
 
 ## BEST · APIBEST v1
 

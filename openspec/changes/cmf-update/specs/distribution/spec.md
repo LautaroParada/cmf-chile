@@ -8,13 +8,19 @@ El SDK se distribuye como paquete de Python utilizable en distintos proyectos y 
 
 ### Requirement: DIST-01 Instalación de propósito general
 
-La distribución SHALL ser instalable desde un wheel de Python puro o desde el archivo fuente, con nombre previsto `cmf-chile`, import `cmf` y mínimo propuesto Python 3.11. Solo `requests` será una dependencia directa obligatoria de ejecución. Las herramientas de desarrollo, pruebas y compilación quedan separadas.
+La distribución SHALL ser instalable desde un wheel de Python puro o desde el archivo fuente, con nombre previsto `cmf-chile`, import `cmf` y mínimo Python 3.11 declarado mediante `requires-python = ">=3.11"`. Solo `requests` será una dependencia directa obligatoria de ejecución. Las herramientas de desarrollo, pruebas y compilación quedan separadas.
 
 #### Scenario: Instalación independiente del clon
 
 - **WHEN** se instala cada artefacto en un entorno limpio y se ejecuta fuera del repositorio en Windows, Linux y macOS
 - **THEN** se pueden importar los tres clientes sin configurar credenciales, descargar catálogos ni disponer de archivos privados
 - **AND** metadatos y contenido de ambos artefactos excluyen secretos, datos del usuario, herramientas de planificación y dependencias analíticas
+
+#### Scenario: Mínimo de distribución independiente de la máquina de desarrollo
+
+- **WHEN** se construyen los artefactos con una versión compatible como Python 3.13 y se comprueban sus metadatos
+- **THEN** ambos declaran `Requires-Python: >=3.11`, sin fijar la versión local ni imponerle un techo al paquete
+- **AND** la instalación se verifica en Python 3.11 y se comprueba que el instalador rechaza una versión inferior por el mínimo declarado
 
 #### Scenario: Aplicación sin entorno de desarrollo
 
@@ -32,6 +38,12 @@ El SDK SHALL ofrecer firmas públicas tipadas, ayuda de cada parámetro, combina
 - **THEN** cada fila tiene un identificador único, una prueba de contrato con transporte simulado y un estado de verificación separado
 - **AND** se informa cuántas rutas están documentadas, contrastadas, suspendidas o pendientes y se bloquea una afirmación de cobertura completa con casos sin resolver
 
+#### Scenario: Alcance y evidencia de la segunda revisión
+
+- **WHEN** se cotejan las combinaciones públicas con la [matriz](../../routes.md) de esta revisión
+- **THEN** hay 117 IDs únicos, 116 formas previstas con prueba positiva y una forma pendiente con prueba de rechazo sin tráfico
+- **AND** se distingue evidencia de diagnóstico, documentación y pruebas del SDK. Una incorporación posterior exige actualizar matriz y pruebas juntas
+
 #### Scenario: Consumo de API durante las pruebas
 
 - **WHEN** se ejecuta el conjunto predeterminado de pruebas
@@ -40,7 +52,7 @@ El SDK SHALL ofrecer firmas públicas tipadas, ayuda de cada parámetro, combina
 
 ### Requirement: DIST-03 Migración y control de cambios
 
-La nueva versión SHALL conservar `from cmf import CmfBancos` y documentar la migración de los 23 métodos de negocio de la base, los cambios de parámetros, los valores temporales implícitos y la forma de leer la respuesta completa. Retirar nombres anteriores o cambiar resultados requiere una versión mayor aprobada.
+La nueva versión SHALL conservar `from cmf import CmfBancos` y documentar la migración de los 23 métodos de negocio de la base, los cambios de parámetros, los valores temporales implícitos y la forma de leer la respuesta completa. La versión mayor retira los nombres anteriores, adopta métodos en inglés y entrega la raíz JSON completa. Se mantiene la aprobación previa a su implementación.
 
 #### Scenario: Usuario del cliente anterior
 

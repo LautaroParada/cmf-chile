@@ -61,6 +61,19 @@ Los fallos SHALL usar la jerarquía pública `CmfError` y el mapa de [diseño](.
 - **THEN** la clase distingue decodificación, servidor, tiempo de espera y transporte respectivamente
 - **AND** no se diagnostica un fallo de autenticación por esas causas
 
+#### Scenario: Error de fecha y redirección
+
+- **WHEN** una respuesta 404 incluye un error reconocido de Bancos con código 71
+- **THEN** se produce `CmfRequestError` con `status_code=404` y `provider_code=71`, sin inferir que falta la ruta ni que falló la autenticación
+- **AND** ante un 302 se produce `CmfHTTPError` con el estado sin exponer el destino, seguir la redirección ni probar otra plantilla
+
+#### Scenario: Protocolo sin estado HTTP interpretable
+
+- **WHEN** una petición enviada a una ruta habilitada falla en el protocolo antes de recibir un estado HTTP válido
+- **THEN** se produce `CmfTransportError` con `reason="protocol"` y sin inventar códigos HTTP ni del proveedor
+- **AND** el fallo se informa sin el texto de la excepción original, la URL ni el cuerpo. No se reintenta automáticamente ni se cambia de ruta
+- **AND** la prueba usa transporte simulado sobre una forma habilitada y no envía TMC-04 para provocar el fallo
+
 ### Requirement: HTTP-04 Presupuesto de solicitudes
 
 El cliente SHALL efectuar un GET por operación válida por defecto. `timeout` es positivo y finito, con valor predeterminado de 20 segundos por intento para conexión y lectura. `retries` es un entero no negativo y vale cero por defecto. Solo los fallos transitorios enumerados en el diseño admiten reintento solicitado expresamente.

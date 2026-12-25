@@ -2,7 +2,7 @@
 
 ## Context
 
-La [propuesta](proposal.md) parte de [CmfBancos en main](https://github.com/LautaroParada/cmf-chile/blob/c347efed9e8cda359e5ec13ecc6f8f859db539d9/cmf/cmf_bancos_v3.py). Ese cliente combina dos clases por herencia, requiere una clave en el constructor y declara un tiempo de espera de 1000 segundos. Varios métodos reciben argumentos mediante `**kwargs`, se infieren fechas y el transporte extrae una sección de la respuesta. El README anuncia Python 3.8+. Esta revisión propone cambios incompatibles, pendientes de aprobación.
+La [propuesta](proposal.md) parte de [CmfBancos en main](https://github.com/LautaroParada/cmf-chile/blob/c347efed9e8cda359e5ec13ecc6f8f859db539d9/cmf/cmf_bancos_v3.py). Ese cliente combina dos clases por herencia, requiere una clave en el constructor y declara un tiempo de espera de 1000 segundos. Varios métodos reciben argumentos mediante `**kwargs`, se infieren fechas y el transporte extrae una sección de la respuesta. El README anuncia Python 3.8+. El propietario confirmó Python 3.11 como mínimo, la migración a nombres en inglés, la devolución del JSON completo y los 20 segundos por intento. La aprobación integral de esta revisión sigue pendiente.
 
 ## Goals / Non-Goals
 
@@ -37,7 +37,7 @@ En cada instancia, el primer envío válido resuelve argumento explícito o vari
 
 ### 2. Firmas públicas por recurso
 
-Los nombres y el idioma inglés de las firmas son propuestas de la versión mayor. Los argumentos después de `*` se pasan por nombre. `None` significa ausencia de filtro. Cada método recibe además las opciones de representación de su proveedor, solo por nombre. Las firmas definitivas llevarán tipos, nombres explícitos y documentación. La tabla omite las opciones repetidas para facilitar la revisión.
+Las firmas públicas de la versión mayor se expresan en inglés. Los argumentos después de `*` se pasan por nombre. `None` significa ausencia de filtro. Cada método recibe además las opciones de representación de su proveedor, solo por nombre. Las firmas definitivas llevarán tipos, nombres explícitos y documentación. La tabla omite las opciones repetidas para facilitar la revisión.
 
 | Cliente | Método y filtros | Requisito |
 | --- | --- | --- |
@@ -60,13 +60,24 @@ Un método universal que acepte cualquier URL o un diccionario sin restricciones
 ### 3. Selección determinista y validación
 
 1. Validar tipos, opciones de representación y calendario. Rechazar booleanos en campos enteros, meses fuera de 1 a 12, fechas inexistentes, rangos invertidos y selectores incompatibles. Los argumentos desconocidos o requeridos ausentes siguen las reglas de enlace de Python (`TypeError`). Los valores y combinaciones que llegan al método se validan con `CmfValidationError`.
-2. Seleccionar por proveedor, recurso, conjunto de filtros presentes, código y precisión temporal. La selección produce exactamente una plantilla permitida o un error local. Cualquier fila C sin resolver queda deshabilitada. El módulo de rutas se prueba sin red ni archivos externos. La matriz de pruebas debe ser independiente del código que arma la ruta.
+2. Seleccionar por proveedor, recurso, conjunto de filtros presentes, código y precisión temporal. La selección produce exactamente una plantilla permitida o un error local. Las filas D y V son candidatas a implementación. Una fila P se rechaza localmente con `CmfUnsupportedError`, sin resolver la clave. El módulo de rutas se prueba sin red ni archivos externos. La matriz de pruebas debe ser independiente del código que arma la ruta.
 3. Codificar los segmentos una vez. Separar siempre los parámetros de consulta y las cabeceras. Comprobar destino, resolver la credencial y emitir el GET. Se prohíben cambios silenciosos de fechas y peticiones de prueba, de catálogo o de uso previas.
 4. Identificar errores antes de entregar el resultado. Aplicar el presupuesto de intentos únicamente cuando corresponda. Separar el ciclo de conexión de los datos, que nunca se almacenan entre consultas.
 
 **Bancos** — Seguir [BAN-01 a BAN-04](specs/bancos-v3/spec.md). `year` es un entero de cuatro dígitos, `month` un entero, `bank` una cadena de tres dígitos ASCII y `account` una cadena no vacía de dígitos ASCII. No convertir códigos a enteros. `statement` admite `"balance"` o `"income"`. En estados se elige año y al menos uno de banco o cuenta, con mes opcional, o un periodo histórico predefinido con mes y banco, con cuenta opcional. La consulta anual jamás se expande a doce meses. En capital, `last` es un entero positivo y el detalle exige su grupo según CAP-07 a CAP-20.
 
 En indicadores, `period` señala una única fecha o periodo. `before`, `after` y el par `start`, `end` son modos alternativos. Usar cadenas `YYYY`, `YYYY-MM` o `YYYY-MM-DD` según la fila, con igual precisión en ambos extremos. `period` en los dos estados, en cambio, solo admite `periodo1`, `periodo2` o `periodo3`. Mantener una lista de combinaciones por indicador evita atribuir a UF todas las formas del dólar.
+
+**Decisiones derivadas de la ejecución local** — Se conserva la sintaxis del cliente anterior para el euro diario, los rangos de IPC y UTM y la ficha de integrantes. El diagnóstico corrige la matriz inicial en EUR-11 y confirma las demás formas elegidas. Los segmentos de `posteriores` mensual de IPC y UTM se separan con barra. El SDK conserva todas las observaciones, incluso las que ya estén disponibles para un mes posterior al reloj del equipo. La comparación temporal es trabajo de las pruebas.
+
+| Llamada a `indicator` | ID | Selección |
+| --- | --- | --- |
+| `"tip", after="2025"` | TIP-06 | Año. Posterior al cierre de 2025. |
+| `"tip", after="2025-09"` | TIP-04 | Mes. Posterior a septiembre de 2025. |
+| `"tmc", after="2025"` | TMC-06 | Año. Posterior al cierre de 2025. |
+| `"tmc", after="2025-09"` | TMC-04 | Mes en espera. Fallo local antes de la red mientras figure en P. |
+
+Conservar el ID mensual permite rastrear el caso original. Las formas anuales añaden dos filas y ningún método. Las 116 consultas en alcance incluyen 110 de Bancos y 6 de BEST. El fallo de protocolo del diagnóstico mensual no permite adjudicar la causa al proveedor ni al cliente. La [matriz](routes.md) define la evidencia necesaria para decidir sobre TMC-04. No se emula con un intervalo local ni se cambia de proveedor.
 
 **BEST** — Seguir [BES-01 a BES-04](specs/best-v1/spec.md). Las fechas de entrada son cadenas `YYYY-MM-DD` de calendario, transformadas a `YYYYMMDD` exclusivamente para la ruta. Los identificadores son texto y mantienen mayúsculas y símbolos permitidos. Rechazar caracteres de control, espacios de borde, separadores de URL, escapes preformados y segmentos de navegación. Sin catálogo cerrado de series. Los límites y el tratamiento provisional del aniversario se detallan en la matriz.
 
@@ -93,7 +104,7 @@ Todas las clases de la tabla heredan de `CmfError` y se importan desde `cmf.erro
 | --- | --- | --- |
 | Falta la configuración local o se detecta una traza insegura | `CmfConfigurationError` | Variable esperada o causa local |
 | Filtro inválido | `CmfValidationError` | Campo o combinación |
-| Recurso suspendido o fila C pendiente | `CmfUnsupportedError` | Suspendido o pendiente |
+| Recurso suspendido o fila P | `CmfUnsupportedError` | Suspendido o pendiente |
 | Bancos 70 a 75, HTTP 400 o 422 genérico | `CmfRequestError` | Solicitud rechazada por el proveedor |
 | Bancos 80 u 81 | `CmfDataError` | Sin datos o publicación pendiente |
 | Bancos 90 o HTTP 429 | `CmfRateLimitError` | Cuota, con espera numérica segura si existe |
@@ -104,17 +115,19 @@ Todas las clases de la tabla heredan de `CmfError` y se importan desde `cmf.erro
 | Tiempo agotado o fallo restante de transporte | `CmfTimeoutError` o `CmfTransportError` | Tiempo agotado o transporte, incluido TLS |
 | JSON ilegible en modo decodificado | `CmfDecodeError` | Representación inesperada |
 
+En Bancos, HTTP 404 con el código reconocido 71 es un rechazo de fecha. Un 302 conserva su estado sin seguir el destino. Un fallo de protocolo sin estado HTTP válido se clasifica como `CmfTransportError` con `reason="protocol"`, `status_code=None` y `provider_code=None`. No reintentar el fallo de protocolo. Los errores observados al ensayar variantes descartadas no autorizan al SDK a alternar sufijos.
+
 En BEST se usa `missing_api_key` como ausencia explícita. Un 401 genérico no demuestra revocación. Un fallo de servidor tampoco demuestra que una ruta haya desaparecido.
 
 ### 6. Coste predecible y distribución
 
 `timeout` es un número positivo y finito, en segundos para conexión e inactividad de lectura por intento. No es un plazo total para toda la descarga. `retries` es un entero no negativo de intentos adicionales. Valor inicial cero. Reintentar solo GET tras tiempo agotado o HTTP 502, 503 y 504 sin error de proveedor identificado. Si se informa `Retry-After`, devolver el error y conservar segundos enteros no negativos válidos, sin espera automática. No acumular reintentos de varias capas. Un HTTP 500, una cuota agotada o un fallo de certificado terminan la llamada.
 
-Usar Python puro, `pyproject.toml` y `requests` como única dependencia directa de ejecución. Las fechas se validan con la biblioteca estándar. Reservar `pytest` y las herramientas de construcción para desarrollo. El mínimo propuesto de Python 3.11 evita mantener versiones fuera del [ciclo de soporte](https://devguide.python.org/versions/) al corte. Mantener 3.8 permitiría entornos antiguos a costa de una matriz de compatibilidad más amplia. Verificar el nombre de distribución y la titularidad en el índice antes de publicar. Véanse [DIST-01 a DIST-04](specs/distribution/spec.md) y la [guía de empaquetado](https://packaging.python.org/en/latest/tutorials/packaging-projects/).
+Usar Python puro, `pyproject.toml` y `requests` como única dependencia directa de ejecución. Las fechas se validan con la biblioteca estándar. Reservar `pytest` y las herramientas de construcción para desarrollo. El mínimo acordado es `requires-python = ">=3.11"`. La versión local de Python es independiente del mínimo soportado. Comprobar metadatos e instalación en 3.11 y probar las versiones estables posteriores compatibles, según el [ciclo de soporte](https://devguide.python.org/versions/). Verificar el nombre de distribución y la titularidad en el índice antes de publicar. Véanse [DIST-01 a DIST-04](specs/distribution/spec.md) y la [guía de empaquetado](https://packaging.python.org/en/latest/tutorials/packaging-projects/).
 
 ## Risks / Trade-offs
 
-- **Interpretación de plantillas** → Mantener la condición C hasta documentar la resolución. Exigir evidencia separada para omisiones, rutas suspendidas y bordes temporales.
+- **Interpretación de plantillas** → Mantener TMC-04 en P hasta contrastar el filtro mensual. Exigir evidencia separada para omisiones, rutas suspendidas y bordes temporales.
 - **Cambios en la respuesta** → Comparar contra el JSON completo y bytes conocidos. Incluir fechas anidadas de capital y entradas idénticas de cuadros BEST sin modificar su contenido.
 - **Exposición de una consulta autenticada** → Probar con marcadores, excepciones simuladas y trazas de transporte. Cualquier filtración impide publicar.
 - **Series extensas y fallos parciales** → Documentar el coste de la serie completa. No consultar estadísticas ni trocear descargas automáticamente.
@@ -122,7 +135,7 @@ Usar Python puro, `pyproject.toml` y `requests` como única dependencia directa 
 
 ## Migration Plan
 
-La propuesta mantiene `from cmf import CmfBancos` y la posición de `api_key` y `timeout`. Cambian el valor por defecto de 1000 a 20 segundos, la lectura del resultado, la versión de Python y las firmas. Se propone retirar los nombres antiguos en una versión mayor, sin alias implícitos. Esta decisión requiere aprobación. La siguiente tabla cubre los 23 métodos de negocio. `handle_request` es un mecanismo del transporte anterior que no se ofrece como acceso arbitrario a URLs.
+La propuesta mantiene `from cmf import CmfBancos` y la posición de `api_key` y `timeout`. Cambian el valor por defecto de 1000 a 20 segundos, la lectura del resultado, la versión de Python y las firmas. La versión mayor acordada retirará los nombres antiguos, sin alias implícitos. La siguiente tabla cubre los 23 métodos de negocio. `handle_request` es un mecanismo del transporte anterior que no se ofrece como acceso arbitrario a URLs.
 
 | Métodos anteriores | Destino propuesto | Consideración |
 | --- | --- | --- |
@@ -133,7 +146,7 @@ La propuesta mantiene `from cmf import CmfBancos` y la posición de `api_key` y 
 | `bs_institucion`, `bs_cuentas_instituciones`, `bs_historico_cuenta_institucion` | `balance` | Especificar banco, cuenta y año o periodo según la fila. |
 | `bs_lista_cuentas`, `er_lista_cuentas` | `accounts` | Elegir `statement="balance"` o `statement="income"`. |
 | `er_institucion`, `er_cuenta_instituciones` | `income_statement` | Indicar los filtros del estado de resultados. |
-| `fb_perfil_institucion`, `fb_accionistas_institucion`, `fb_ejecutivos_institucion` | `profile`, `shareholders`, `officers` | Revisar FIC-03 antes de anunciar equivalencia. |
+| `fb_perfil_institucion`, `fb_accionistas_institucion`, `fb_ejecutivos_institucion` | `profile`, `shareholders`, `officers` | FIC-03 usa la forma sin barra final, contrastada en dos muestras. |
 
 El [cliente de reportes de referencia](https://github.com/LautaroParada/cmf-chile/blob/c347efed9e8cda359e5ec13ecc6f8f859db539d9/cmf/reportes_bancarios_api/reportes_bancarios.py) extraía secciones distintas para el balance y el catálogo de cuentas. Estos ejemplos muestran cómo recuperar cada sección desde la respuesta completa cuando la CMF mantiene ese campo.
 
@@ -145,7 +158,7 @@ El [cliente de reportes de referencia](https://github.com/LautaroParada/cmf-chil
 
 La selección de esa sección corresponde al consumidor. Documentar casos sin equivalencia exacta, fechas antes inferidas, excepciones y ejemplos de transición para cada método. La equivalencia de intención no garantiza idéntico resultado.
 
-1. Aprobar explícitamente el contrato y conservar el punto de partida. Hasta entonces solo se revisan estos documentos.
+1. Obtener aprobación expresa del contrato consolidado que excluye el envío de TMC-04 mensual mientras siga en P. Conservar el punto de partida. Hasta entonces solo se revisan documentos.
 2. Implementar en la rama aislada y ejecutar pruebas de contrato, migración y distribución. Las comprobaciones en vivo requieren activación expresa.
 3. Preparar una versión mayor candidata y la guía. Fusionar o publicar requieren autorización independiente.
 4. Si la candidata falla, mantener el último artefacto compatible o fijar el commit de origen. Para revertir después de una publicación, ofrecer una versión correctiva y documentar cómo volver a la referencia compatible. No reescribir el historial.

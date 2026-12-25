@@ -41,7 +41,7 @@ El cliente cubre los reportes bancarios e indicadores públicos de v3 mediante f
 
 - **WHEN** se consultan perfil, accionistas e integrantes de la institución `001` para el mismo mes
 - **THEN** se respetan FIC-01 a FIC-03 y solo la ruta de accionistas incluye el sufijo `ficha`
-- **AND** mientras FIC-03 continúe pendiente, solo `officers` queda bloqueado en este grupo con `CmfUnsupportedError` antes del envío
+- **AND** `officers(bank="001", year=2025, month=9)` usa `integrantes/instituciones/001/anhos/2025/meses/09` sin barra final y sin un segundo envío para probar la forma equivalente
 - **AND** un código de dos dígitos o el entero `1` no se convierte silenciosamente en `"001"`
 
 ### Requirement: BAN-03 Adecuación de capital
@@ -82,8 +82,33 @@ El cliente cubre los reportes bancarios e indicadores públicos de v3 mediante f
 - **THEN** la validación falla antes de consumir cuota
 - **AND** la solicitud de TAB UF 360 se identifica como recurso suspendido y no produce tráfico ni llamadas a terceros
 
-#### Scenario: Documentación inconsistente
+#### Scenario: Rango diario del euro
 
-- **WHEN** la plantilla y el ejemplo oficial discrepan, como en un rango de IPC
-- **THEN** la fila requiere evidencia y resolución registrada conforme a la matriz antes de declararse soportada
-- **AND** no se construye una URL por analogía con otro indicador ni se envían varias alternativas
+- **WHEN** se invoca `indicator("euro", start="2025-09-02", end="2025-10-08")`
+- **THEN** EUR-11 usa `euro/periodo/2025/09/dias_i/02/2025/10/dias_f/08` una sola vez
+- **AND** los formatos sin marcadores nunca se prueban y las granularidades mensual y anual conservan sus rutas propias
+
+#### Scenario: IPC y UTM posteriores a un mes
+
+- **WHEN** se pide `indicator(code, after="2025-09")` con `code` igual a `"ipc"` o `"utm"`
+- **THEN** IPC-05 y UTM-05 separan año y mes en `posteriores/2025/09`
+- **AND** el cliente conserva todas las observaciones recibidas, incluso las que se extienden más allá del último periodo contrastado o del reloj local
+
+#### Scenario: Intervalos de IPC y UTM
+
+- **WHEN** se consultan por separado los intervalos de septiembre a octubre de 2025 y de 2024 a 2025 con ambos indicadores
+- **THEN** las filas IPC-08, UTM-08, IPC-09 y UTM-09 usan respectivamente el sufijo de rango mensual `periodo/2025/09/2025/10` o anual `periodo/2024/2025`
+- **AND** `anteriores` se reserva para `before` y no se usa como alternativa tras un error
+
+#### Scenario: Distinción entre año y mes en TIP
+
+- **WHEN** se solicitan `indicator("tip", after="2025")` e `indicator("tip", after="2025-09")`
+- **THEN** TIP-06 selecciona `tip/posteriores/2025` y TIP-04 selecciona `tip/posteriores/2025/09`, con un GET por operación
+- **AND** la primera forma pide lo posterior al cierre de 2025 y la segunda lo posterior a septiembre, sin recortar ni deduplicar las distintas tasas por fecha
+
+#### Scenario: TMC anual con modalidad mensual en espera
+
+- **WHEN** se solicita `indicator("tmc", after="2025")`
+- **THEN** se usa TMC-06 con `tmc/posteriores/2025`
+- **AND** mientras TMC-04 figure en P, `indicator("tmc", after="2025-09")` genera `CmfUnsupportedError` antes de resolver claves o enviar tráfico, incluso con reintentos habilitados
+- **AND** el rechazo se limita a `after` mensual. Las consultas TMC-01 a TMC-03 y TMC-05 mantienen sus contratos y no se invocan como sustitutos
