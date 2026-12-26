@@ -19,6 +19,16 @@ El primer GET de BEST es consumo. Se leen en memoria los saldos y el límite por
 
 El registro atómico privado incluye el plan de cada lote y los intentos antes de transmitir. Los fallos locales no cuentan como tráfico. Con `initial` se omiten resultados vigentes aprobados. Solo se repite un ID por una hipótesis identificada. Los controles independientes usan el adaptador de requests con redirecciones y reintentos deshabilitados. Los errores ambiguos se dejan pendientes. Un rechazo de acceso, fallo TLS o agotamiento de cuota requiere detener el servicio afectado e investigar antes de reanudar. Ninguna incidencia se atribuye automáticamente a la CMF.
 
+### Cotizaciones del día
+
+La CMF actualiza el [dólar](https://api.cmfchile.cl/documentacion/Dolar.html) y el [euro](https://api.cmfchile.cl/documentacion/Euro.html) de lunes a viernes, salvo feriados, según sus [preguntas frecuentes](https://api.cmfchile.cl/preguntas-frecuentes.html). Un [código 81](https://api.cmfchile.cl/api-codigos-de-error.html) deja pendiente la comprobación positiva. Una cotización histórica permite comprobar el acceso, pero corresponde a otra ruta.
+
+Para reanudar ambos casos una vez publicados los datos, utiliza `--purpose recovery --ids DOL-01 EUR-01` con el directorio existente y el SHA del wheel auditado. Si solo queda una moneda pendiente, indica solo su ID. En Windows instala `tzdata` en el entorno de ensayo antes de ejecutar el lanzador. Es una herramienta de validación ajena a las dependencias del SDK.
+
+El ensayo exige una única observación con valor numérico positivo y fecha del día en `America/Santiago`. Registra la fecha comprobada y conserva el importe solo en memoria. Si durante la consulta cambia el día en Santiago, el resultado queda pendiente. Esta comprobación se limita a DOL-01 y EUR-01. El SDK devuelve la respuesta íntegra sin aplicar filtros de calendario.
+
+### Controles por familia
+
 Se empieza por los catálogos de cuentas e instituciones. Para CAP-07 a CAP-20 se usa noviembre de 2020. BEST-05 comprueba el aniversario de febrero de 2024 y el control adicional de BEST-03 el de 2016. La validación compara datos en memoria y conserva únicamente resultados agregados. No se guardan respuestas ni valores de consumo. Los controles se ejecutan en el mismo proceso que las consultas que necesitan comparar.
 
 En las pruebas reales se sustituyen las cuentas de ejemplo de BAL y ER por `100000000` y `411000000`, presentes en los catálogos del periodo. Las filas de contrato simuladas mantienen los valores originales. El control `history` permite contrastar el año 2008 y `periodo2`. El propósito `paired` compara las regresiones de capital con una segunda solicitud independiente y `short` contrasta un mes. `official` selecciona el ejemplo publicado de ER y `otherbank` cambia solo la institución. Los propósitos `availability`, `calendar`, `leap` y `leap_control` aíslan los bordes de calendario. Ninguna de estas decisiones del ensayo altera los filtros de los clientes.

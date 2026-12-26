@@ -149,7 +149,7 @@ def test_install(name, reject):
             "assert pathlib.Path(cmf.__file__).resolve().is_relative_to(pathlib.Path(sys.prefix).resolve()); "
             "print(cmf.__file__)",
         )
-        run("-m", "pip", "install", "-q", "pytest>=8", "mypy>=1.17", "types-requests")
+        run("-m", "pip", "install", "-q", "pytest>=8", "mypy>=1.17", "types-requests", "tzdata")
         for directory in ("tests", "tools"):
             dest = outside / directory
             dest.mkdir()

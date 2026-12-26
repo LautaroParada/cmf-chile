@@ -2,7 +2,8 @@
 
 import re
 from collections import Counter
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 
 def require(condition, code):
@@ -134,6 +135,28 @@ def indicators(rows, p):
         values.append((when, str(row.get("Tipo", "")), str(value)))
     check_dates([x[0] for x in values], p)
     return values
+
+
+def current_exchange_rate(rows, started, received):
+    """Contrasta el día chileno del GET sin alterar la respuesta ni guardar el importe."""
+    santiago = ZoneInfo("America/Santiago")
+    day = datetime.fromisoformat(started).astimezone(santiago).date()
+    require(day == datetime.fromisoformat(received).astimezone(santiago).date(), "cambio_dia")
+    require(len(rows) == 1, "cantidad_cotizacion")
+    row = rows[0]
+    when = str(row["Fecha"]).strip()
+    require(
+        re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{8}|[0-9]{2}/[0-9]{2}/[0-9]{4}", when)
+        and obsdate(when) == day.isoformat(),
+        "fecha_cotizacion",
+    )
+    value = str(row["Valor"]).strip()
+    require(
+        re.fullmatch(r"(?:[0-9]+(?:[.,][0-9]+)?|[0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]+)?)", value)
+        and re.search("[1-9]", value),
+        "valor_cotizacion",
+    )
+    return day.isoformat()
 
 
 def period(row):

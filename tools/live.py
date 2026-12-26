@@ -18,6 +18,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qsl, urlsplit
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -25,7 +26,18 @@ import requests
 from cmf import CMF, errors
 
 from .contract import EXPECTED, manifest
-from .semantic import Mismatch, budget, compare, match, months_summary, rate_controls, require, validate
+from .semantic import (
+    SECTIONS,
+    Mismatch,
+    budget,
+    compare,
+    current_exchange_rate,
+    match,
+    months_summary,
+    rate_controls,
+    require,
+    validate,
+)
 
 HOSTS = {
     "best": ("apibest.cmfchile.cl", "/api/v1/"),
@@ -33,6 +45,7 @@ HOSTS = {
 }
 VARIABLES = {"best": "API_CMF_BEST", "bancos": "API_CMF"}
 STOP_CODES = {90, 91, 92}
+CURRENT_RATES = {"DOL-01", "EUR-01"}
 PURPOSES = {
     "initial": "Contrato, integridad y filtros R3",
     "schema": "Contrastar estructura y fechas con regresión del validador",
@@ -460,6 +473,9 @@ class Campaign:
                 else:
                     self.comparison = (case, data)
             a["checks"] = validate(case, data, self.cache, self.cases["BEST-01"]["params"]["code"])
+            if k in CURRENT_RATES:
+                rows = data[SECTIONS[k[:3]]]
+                a["checks"]["vigencia"] = current_exchange_rate(rows, a["time"], now())
             a.update(status="ok", reason="compatible")
         except errors.CmfError as err:
             a.update(reason=err.reason, code=err.provider_code, error=type(err).__name__)
@@ -506,6 +522,9 @@ class Campaign:
             purpose in PURPOSES and set(ids) <= set(self.cases) and len(set(ids)) == len(ids), "plan"
         )
         todo = [k for k in ids if purpose != "initial" or not self.done(k)]
+        if CURRENT_RATES.intersection(todo):
+            # Comprobar la base horaria antes de consumir cuota o resolver claves.
+            ZoneInfo("America/Santiago")
         if purpose == "paired":
             require(all(provider(k) == "bancos" for k in todo), "plan")
         if any(provider(k) == "best" for k in todo):

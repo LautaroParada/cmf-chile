@@ -46,6 +46,63 @@ def test_manifests():
     assert live.cases("leap_control")["BEST-05"]["path"].endswith("20240228/20250131")
 
 
+@pytest.mark.parametrize("ident,section", [("DOL-01", "Dolares"), ("EUR-01", "Euros")])
+@pytest.mark.parametrize(
+    "day,value,count,reason",
+    [
+        ("2026-12-24", "930,50", 1, "fecha_cotizacion"),
+        ("2026-12-29", "930,50", 1, "fecha_cotizacion"),
+        ("2026-12-28", "930,50", 2, "cantidad_cotizacion"),
+        ("2026-12-28", "s/d", 1, "valor_cotizacion"),
+        ("2026-12-28", "0,00", 1, "valor_cotizacion"),
+        ("2026-12-28", "1.020,50", 1, "compatible"),
+        ("2026-12-28", 930.50, 1, "compatible"),
+    ],
+)
+def test_current_exchange_rate(campaign, wire, monkeypatch, ident, section, day, value, count, reason):
+    # Todavía es 28 de diciembre en Santiago, aunque en UTC ya sea 29.
+    monkeypatch.setattr(live, "now", lambda: "2026-12-29T01:00:00+00:00")
+    campaign.send = None
+    wire.replies.append(wire.reply(data={section: [{"Fecha": day, "Valor": value}] * count}))
+    campaign.run([ident], "recovery")
+    result = campaign.current[ident]
+    assert len(wire.sent) == 1 and result["http"] == 200 and result["integrity"]
+    assert result["reason"] == reason
+    assert result["status"] == ("ok" if reason == "compatible" else "pending")
+    assert len(campaign.cache[ident]) == count
+    if reason == "compatible":
+        assert result["checks"]["vigencia"] == "2026-12-28"
+    assert str(value) not in campaign.path.read_text(encoding="utf8")
+
+
+def test_current_exchange_rate_at_midnight():
+    from tools.semantic import current_exchange_rate
+
+    sample = [{"Fecha": "2026-12-28", "Valor": "910,40"}]
+    with pytest.raises(Mismatch, match="cambio_dia"):
+        current_exchange_rate(sample, "2026-12-29T02:59:59+00:00", "2026-12-29T03:00:01+00:00")
+
+
+def test_current_exchange_rate_in_winter():
+    from tools.semantic import current_exchange_rate
+
+    sample = [{"Fecha": "2026-07-13", "Valor": "910,40"}]
+    stamp = "2026-07-14T03:30:00+00:00"
+    assert current_exchange_rate(sample, stamp, stamp) == "2026-07-13"
+
+
+def test_current_exchange_rate_missing_timezone(campaign, monkeypatch):
+    from zoneinfo import ZoneInfoNotFoundError
+
+    def unavailable(name):
+        raise ZoneInfoNotFoundError(name)
+
+    monkeypatch.setattr(live, "ZoneInfo", unavailable)
+    with pytest.raises(ZoneInfoNotFoundError):
+        campaign.run(["EUR-01"], "recovery")
+    assert not campaign.secret and not campaign.state["attempts"] and not campaign.state["batches"]
+
+
 def test_five_failures(campaign):
     emit = campaign.send
 
@@ -223,6 +280,7 @@ def test_catalog_parameters():
 
 def test_match_each_copy(campaign):
     import json
+
     from tools.semantic import validate
 
     for changed in (False, True):
