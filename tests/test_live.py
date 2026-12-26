@@ -36,6 +36,14 @@ def test_manifests():
     assert len(live_ids) == len(set(live_ids)) == 117 and set(live_ids) == live.EXPECTED
     assert live_ids[0] == "BEST-06" and rows["CAP-20"]["params"]["year"] == 2020
     assert rows["BEST-05"]["params"]["start"] == "2024-02-29"
+    assert live.cases("calendar")["BEST-05"]["path"].endswith("20240301/20250228")
+    assert live.cases("leap")["BEST-05"]["path"].endswith("20240229/20250131")
+    assert (
+        live.cases("official")["ER-06"]["path"]
+        == "resultados/2009/12/cuentas/4100000/instituciones/012"
+    )
+    assert live.cases("previous")["EUR-04"]["path"] == "euro/2026/12/dias/24"
+    assert live.cases("leap_control")["BEST-05"]["path"].endswith("20240228/20250131")
 
 
 def test_five_failures(campaign):
@@ -155,6 +163,129 @@ def test_ci(monkeypatch):
     monkeypatch.setenv("CI", "true")
     with pytest.raises(RuntimeError, match="CI"):
         live.guard()
+
+
+def test_pair(campaign):
+    def send(obs):
+        obs.before(
+            "GET",
+            "api.cmfchile.cl",
+            "/api-sbifv3/recursos_api/"
+            + obs.case["path"]
+            + "?"
+            + urlencode({"apikey": obs.key, "formato": "json"}),
+            {},
+        )
+        obs.http = 200
+        return {
+            "AdecuacionDeCapital": [
+                {
+                    "CodigoInstitucion": "001",
+                    "Periodo": {"Anho": 2025, "Mes": i},
+                    "Indicadores": {"IRS": "1"},
+                }
+                for i in (1, 2)
+            ]
+        }
+
+    campaign.send = send
+    campaign.run(["CAP-05"], "paired")
+    assert campaign.state["batches"][0]["planned"] == len(campaign.state["attempts"]) == 2
+    assert campaign.state["attempts"][-1]["coincidencia_sdk"]
+    assert campaign.state["attempts"][-1]["checks"]["intervalos"] == 1
+    assert campaign.comparison is None
+    assert live.cases("short")["CAP-05"]["params"]["last"] == 1
+    assert live.cases("otherbank")["ER-06"]["params"]["bank"] == "012"
+
+
+def test_best_observed_structure():
+    from tools.semantic import best
+
+    entry = {"serieInfo": {"cod_serie": "S"}, "valores": [{"fecha": 20250228, "valor": 3.2}]}
+    table = {"cuadroInfo": {"tag": "T"}, "series": [entry, entry]}
+    sample, stats = best(table, {"tag": "T", "last": 1}, "S")
+    assert len(sample) == 2 and stats["repetidas"] == 1
+    with pytest.raises(Mismatch, match="cuadro"):
+        best(table, {"tag": "OTRO", "last": 1}, "S")
+    with pytest.raises(Mismatch, match="serie_objetivo"):
+        best(entry, {"code": "OTRA"}, "OTRA")
+
+
+def test_catalog_parameters():
+    rows = live.cases()
+    for prefix, code in (("BAL", "100000000"), ("ER", "411000000")):
+        for n in (3, 4, 5, 6, 8):
+            case = rows[f"{prefix}-{n:02}"]
+            assert case["params"]["account"] == code and f"/cuentas/{code}" in case["path"]
+    assert rows["CAP-01"]["params"]["year"] == 2025
+    assert live.cases("availability")["CAP-01"]["params"]["year"] == 2020
+
+
+def test_match_each_copy(campaign):
+    import json
+    from tools.semantic import validate
+
+    for changed in (False, True):
+        campaign.cache.clear()
+        p = campaign.cases["BEST-04"]["params"]
+        code = campaign.cases["BEST-01"]["params"]["code"]
+        entry = {
+            "serieInfo": {"cod_serie": code},
+            "valores": [{"fecha": 20250001 + i * 100, "valor": i} for i in range(1, 13)],
+        }
+        duplicate = json.loads(json.dumps(entry))
+        if changed:
+            duplicate["valores"][0]["valor"] = 100
+        table = {"cuadroInfo": {"tag": p["tag"]}, "series": [entry, duplicate]}
+        validate(campaign.cases["BEST-01"], entry, campaign.cache, code)
+        validate(campaign.cases["BEST-04"], table, campaign.cache, code)
+        campaign.current["BEST-04"] = {"status": "ok"}
+        campaign.compare()
+        assert campaign.state["controls"][-1]["passed"] is not changed
+        assert len(table["series"]) == 2
+
+
+def test_historical_controls():
+    from tools.semantic import statements
+
+    row = {
+        "CodigoInstitucion": "001",
+        "CodigoCuenta": "100",
+        "Anho": 2008,
+        "Mes": 9,
+        "MonedaTotal": "0",
+    }
+    for family in ("BAL", "ER"):
+        p = {"period": "periodo2", "month": 9, "bank": "001"}
+        statements([row], p, family, "balance", {})
+        with pytest.raises(Mismatch, match="historico"):
+            statements([{**row, "Anho": 2009}], p, family, "balance", {})
+        case = live.cases("history")[family + "-07"]
+        assert case["params"] == p and "/periodo2/09/instituciones/001" in case["path"]
+        case = live.cases("history")[family + "-01"]
+        assert (
+            case["params"] == {"year": 2008, "bank": "001"}
+            and "/2008/instituciones/001" in case["path"]
+        )
+
+
+def test_regression_does_not_truncate_or_ignore_extra_periods():
+    from tools.semantic import reports
+
+    p = {"bank": "001", "last": 12, "indicator": "patefe"}
+    rows = [
+        {
+            "Periodo": {"anho": 2020, "mes": i},
+            "CodigoInstitucion": "001",
+            "PatrimonioEfectivo": {"Total": "4"},
+        }
+        for i in range(1, 13)
+    ]
+    reports(rows, p, "CAP", "capital")
+    with pytest.raises(Mismatch, match="regresion"):
+        reports(rows + [{**rows[-1], "Periodo": {"anho": 2021, "mes": 1}}], p, "CAP", "capital")
+    with pytest.raises(Mismatch, match="componente"):
+        reports([{**x, "PatrimonioEfectivo": {"Total": None}} for x in rows], p, "CAP", "capital")
 
 
 @pytest.mark.parametrize("status", [302, 500])

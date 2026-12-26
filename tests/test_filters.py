@@ -35,7 +35,7 @@ def test_history(wire, keys, period):
     c = CmfBancos(keys[0])
     for op, resource in [(c.balance, "balances"), (c.income_statement, "resultados")]:
         op(period=period, month=3, bank="001", account="000012")
-        assert wire.sent[-1][2].endswith(wire.sent[-1][2].split("?")[-1])
+        assert wire.sent[-1][2].count("?") == 1 and wire.sent[-1][2].count("&") == 1
         assert f"/{resource}/{period}/03/cuentas/000012/instituciones/001?" in wire.sent[-1][2]
     assert len(wire.sent) == 2
 

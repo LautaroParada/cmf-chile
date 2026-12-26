@@ -28,3 +28,13 @@ FIC y CAP califican año, mes e institución de opcionales en el texto general, 
 Se contrastaron las seis plantillas, su [autenticación](https://best.cmfchile.cl/api/autentificacion) y los [límites](https://best.cmfchile.cl/api/limites). R3 concreta el borde de calendario mediante el aniversario inclusivo, ajustado al último día disponible. Se ensayan el 29-02-2016 al 28-02-2026 para series y el 29-02-2024 al 28-02-2025 para cuadros. El día adicional se rechaza localmente. La evidencia del servicio se registra por separado.
 
 En total hay 111 formas de Bancos (99 D y 12 V) y 6 D de BEST. Las diez discrepancias históricas abarcan doce filas V, sin P. Las pruebas negativas de filtros, representaciones, transporte, autenticación y selección de recursos se cuentan aparte. Los resultados reales, excepciones de disponibilidad y controles privados se mantienen fuera de Git.
+
+## Límites de interoperabilidad observados el 25 de diciembre de 2026
+
+Estas observaciones acotadas no cambian la gramática ni el inventario aprobado. El SDK conserva los resultados del servicio y nunca ajusta una consulta por su cuenta.
+
+- **ER-06**. El ejemplo de resultados por año, mes, cuenta e institución de la ficha oficial devolvió una redirección HTTP 302. Variantes con otros bancos y fechas también redirigieron. Se conserva el estado mediante `CmfHTTPError`. No se sigue el destino.
+- **CAP-03 a CAP-06**. Las regresiones de los cuatro indicadores incluyeron ambos meses extremos. Con `last=12` la respuesta abarcó trece meses consecutivos y con `last=1` abarcó dos. La ficha describe doce meses para el primer ejemplo. El cliente conserva la multiplicidad completa.
+- **BEST-05**. El cuadro de referencia rechazó el inicio 2024-02-29 con HTTP 400, incluso con término 2025-01-31. El inicio 2024-02-28 funcionó con ese mismo cierre. Esta diferencia no se generaliza a otros cuadros o años. El rango bisiesto de diez años en series sí devolvió datos. Los cuadros pueden incluir entradas idénticas, que se conservan en orden.
+- **DOL-01 y EUR-01**. La consulta vigente depende de que exista cotización cargada ese día. Un error 81 se informa como `CmfDataError`. No se sustituye la cotización por una anterior.
+- Los códigos contables de los ejemplos de la matriz no siempre existen en años recientes. Consulta el catálogo del mismo estado y periodo. Algunas consultas anuales e históricas completas agotaron el tiempo de espera de 20 segundos. La cobertura de meses recientes de capital puede ser inferior a la de estados financieros.

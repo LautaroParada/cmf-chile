@@ -103,25 +103,21 @@ def test_install(name, reject):
         outside = Path(temp).resolve()
         assert not outside.is_relative_to(ROOT)
         venv = outside / "venv"
-        env = os.environ.copy()
-        env.pop("PYTHONPATH", None)
-        env.update(
+        os.environ.pop("PYTHONPATH", None)
+        os.environ.update(
             PIP_DISABLE_PIP_VERSION_CHECK="1",
             PIP_NO_CACHE_DIR="1",
             PYTHONNOUSERSITE="1",
             PYTEST_DISABLE_PLUGIN_AUTOLOAD="1",
             CMF_INSTALLED_ONLY="1",
         )
-        subprocess.run(
-            [sys.executable, "-I", "-m", "venv", str(venv)], check=True, cwd=outside, env=env
-        )
+        subprocess.run([sys.executable, "-I", "-m", "venv", str(venv)], check=True, cwd=outside)
         python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
         def run(*args, capture=False):
             return subprocess.run(
                 [str(python), *args],
                 cwd=outside,
-                env=env,
                 check=not capture,
                 text=True,
                 capture_output=capture,

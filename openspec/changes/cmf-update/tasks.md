@@ -47,10 +47,10 @@
 ## 7. Verificar la entrega completa
 
 - [x] 7.1 Ejecutar ejemplos de migración de los 23 métodos de la referencia con respuestas simuladas. Comprobar import conservado, cambios de parámetros, fechas, estructura del resultado y casos sin equivalencia en la guía (DIST-03).
-- [ ] 7.2 Instalar el wheel y el archivo fuente fuera del clon en entornos limpios de Windows, macOS y Linux. Verificar `Requires-Python: >=3.11`, rechazo de una versión inferior, pruebas en 3.11 y versiones estables posteriores compatibles, tipos, ejemplos sin red y ausencia de dependencias analíticas, archivos privados y herramientas de planificación (DIST-01, DIST-04).
+- [x] 7.2 Instalar el wheel y el archivo fuente fuera del clon en entornos limpios de Windows, macOS y Linux. Verificar `Requires-Python: >=3.11`, rechazo de una versión inferior, pruebas en 3.11 y versiones estables posteriores compatibles, tipos, ejemplos sin red y ausencia de dependencias analíticas, archivos privados y herramientas de planificación (DIST-01, DIST-04).
 - [x] 7.3 Ejecutar la batería completa sin credenciales y reconciliar la matriz con pruebas, documentación y resultados. Verificar las 117 selecciones positivas y los rechazos adicionales sin red. Separar la evidencia del diagnóstico de las pruebas del SDK y detallar los recursos suspendidos u omisiones que se detecten (DIST-02).
 - [ ] 7.4 Solo con autorización de pruebas reales, documentar antes el presupuesto por proveedor y verificar una muestra por familia con la clave correspondiente. Registrar ID, fecha, resultado y límites sin secretos ni respuestas privadas. Si no se ejecutan, declarar la verificación en vivo pendiente (DIST-02, AUT-04).
-- [ ] 7.5 Comparar la candidata con las decisiones aprobadas, comprobar el contenido de ambos artefactos y ejecutar `openspec validate cmf-update --strict`. Entregar el informe de cobertura y compatibilidad sin declarar cobertura total mientras queden casos abiertos.
+- [x] 7.5 Comparar la candidata con las decisiones aprobadas, comprobar el contenido de ambos artefactos y ejecutar `openspec validate cmf-update --strict`. Entregar el informe de cobertura y compatibilidad sin declarar cobertura total mientras queden casos abiertos.
 
 ## Workflow follow-up
 

@@ -175,7 +175,15 @@ def statements(rows, p, family, method, cache):
             "monto",
         )
     if "period" in p:
-        require(len(periods) > 1 and min(periods)[0] >= 2009, "historico")
+        years = {y for y, _ in periods}
+        if p["period"] == "periodo2":
+            require(years == {2008}, "historico")
+        else:
+            historical = p["period"] == "periodo1"
+            require(
+                len(years) > 1 and all((1995 <= y <= 2007) if historical else y >= 2009 for y in years),
+                "historico",
+            )
 
 
 def reports(rows, p, family, method):
@@ -192,9 +200,9 @@ def reports(rows, p, family, method):
             continue
         require(when is not None, "fecha_anidada")
         if "indicator" in p:
-            field = {"capbas": "capitalbasico", "patefe": "patrimonioefectivo"}.get(
-                p["indicator"], p["indicator"]
-            )
+            field = {"capbas": "capitalbasico", "patefe": "total"}.get(p["indicator"], p["indicator"])
+            if p["indicator"] in ("capbas", "patefe"):
+                row = first(row, "patrimonioefectivo") or {}
         elif "detail" in p:
             field = DETAILS[p["detail"]]
         else:
@@ -204,6 +212,17 @@ def reports(rows, p, family, method):
         require(any(x not in (None, "", {}, []) for x in find(row, field)), "componente_" + field)
     if "last" in p:
         require(len(periods) == len(rows) == p["last"], "regresion")
+
+
+def months_summary(rows):
+    months = [period(row) for row in rows]
+    ticks = sorted(y * 12 + m for y, m in months)
+    return {
+        "registros": len(rows),
+        "meses": len(set(ticks)),
+        "intervalos": max(ticks) - min(ticks),
+        "consecutivos": ticks == list(range(min(ticks), max(ticks) + 1)),
+    }
 
 
 def budget(data):
@@ -229,15 +248,20 @@ def series_entries(value):
 
 
 def best(data, p, series_code):
+    if "tag" in p:
+        require(data.get("cuadroInfo", {}).get("tag") == p["tag"], "cuadro")
     entries = list(series_entries(data))
     require(entries, "estructura_best")
     matches = []
+    sizes = []
     n = 0
     for entry in entries:
         info = entry.get("serieInfo", entry)
-        code = first(info, "codigo", "codigoserie", "codigo_serie", "serie")
+        code = first(info, "cod_serie", "codigo", "codigoserie", "codigo_serie", "serie")
         require(isinstance(code, str), "codigo_serie")
         values = entry["valores"]
+        if code == series_code:
+            sizes.append(len(values))
         n += len(values)
         dates = []
         for obs in values:
@@ -255,6 +279,7 @@ def best(data, p, series_code):
     if "last" in p:
         require(len(set(x[0] for x in matches)) == p["last"], "ultimos")
     return matches, dict(
+        longitudes_objetivo=sizes,
         series=len(entries),
         observaciones=n,
         repetidas=len(entries) - len({str(e.get("serieInfo")) for e in entries}),
@@ -269,6 +294,7 @@ def validate(case, data, cache, series_code):
         return {"estructura": True}
     if family == "BEST":
         cache[ident], stats = best(data, p, series_code)
+        cache[ident + "-sizes"] = stats["longitudes_objetivo"]
         return stats
     rows = data.get(SECTIONS.get(family, SECTIONS.get(method)))
     require(isinstance(rows, list) and rows, "seccion")

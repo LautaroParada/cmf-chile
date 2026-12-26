@@ -25,7 +25,7 @@ import requests
 from cmf import CMF, errors
 
 from .contract import EXPECTED, manifest
-from .semantic import Mismatch, budget, compare, match, rate_controls, require, validate
+from .semantic import Mismatch, budget, compare, match, months_summary, rate_controls, require, validate
 
 HOSTS = {
     "best": ("apibest.cmfchile.cl", "/api/v1/"),
@@ -37,23 +37,90 @@ PURPOSES = {
     "initial": "Contrato, integridad y filtros R3",
     "schema": "Contrastar estructura y fechas con regresión del validador",
     "availability": "Contrastar disponibilidad en otro periodo con el mismo selector",
+    "calendar": "Aislar borde bisiesto con inicio 1 de marzo manteniendo fin en febrero",
+    "leap": "Aislar el día bisiesto manteniendo el inicio y limitando el cuadro a doce meses calendario",
+    "official": "Contrastar el ejemplo exacto publicado para resultados con sus consultas parciales",
+    "previous": "Distinguir ausencia de cotización actual del acceso a la última fecha hábil",
+    "leap_control": "Aislar el 29 de febrero con inicio el 28 y el mismo cierre de enero",
+    "history": "Aislar tiempo de respuesta con año 2008 y periodo2 en la misma institución",
     "control": "Comprobar solapamiento y cortes temporales",
     "independent": "Aislar fallos del SDK con transporte independiente",
+    "paired": "Comparar SDK y cliente independiente, filtros idénticos y multiplicidad",
+    "short": "Verificar si una regresión de un mes incluye ambos extremos",
+    "otherbank": "Aislar por institución conservando fecha y cuenta documentadas",
     "recovery": "Comprobar recuperación de servicio tras espera",
     "fix": "Revalidar la implementación corregida",
     "account": "Comprobar código publicado en el catálogo del periodo",
 }
 
 
-def cases():
+def cases(purpose="initial"):
     rows = {r["id"]: r for r in manifest()}
-    for i in range(7, 21):
+    if purpose == "short":
+        for n in range(3, 7):
+            c = rows[f"CAP-{n:02}"]
+            c["params"]["last"] = 1
+            c["path"] = c["path"].replace("/regresionmensual/12/", "/regresionmensual/1/")
+    if purpose == "otherbank":
+        for n in (1, 2, 6, 7):
+            for family in ("ER", "BAL"):
+                c = rows[f"{family}-{n:02}"]
+                c["params"]["bank"] = "012"
+                c["path"] = c["path"].replace("instituciones/001", "instituciones/012")
+    if purpose == "history":
+        for family in ("BAL", "ER"):
+            for n, field, old, new in (
+                (1, "year", "2025", 2008),
+                (7, "period", "periodo3", "periodo2"),
+            ):
+                c = rows[f"{family}-{n:02}"]
+                c["params"][field] = new
+                c["path"] = c["path"].replace("/" + old + "/", "/" + str(new) + "/")
+    # Catálogos de septiembre de 2025. Solo cambian valores, nunca selectores.
+    for family, code in (("BAL", "100000000"), ("ER", "411000000")):
+        for number in (3, 4, 5, 6, 8):
+            c = rows[f"{family}-{number:02}"]
+            c["path"] = c["path"].replace("/cuentas/" + c["params"]["account"], "/cuentas/" + code)
+            c["params"]["account"] = code
+    months = list(range(7, 21))
+    if purpose == "availability":
+        months.extend([1, 2])
+    for i in months:
         c = rows[f"CAP-{i:02}"]
         c["params"].update(year=2020, month=11)
         c["path"] = c["path"].replace("/2025/meses/09/", "/2020/meses/11/")
     c = rows["BEST-05"]
     c["params"].update(start="2024-02-29", end="2025-02-28")
     c["path"] = c["path"].replace("20250101/20251231", "20240229/20250228")
+    if purpose == "calendar":
+        c["params"]["start"] = "2024-03-01"
+        c["path"] = c["path"].replace("20240229", "20240301")
+    if purpose == "leap_control":
+        c["params"].update(start="2024-02-28", end="2025-01-31")
+        c["path"] = c["path"].replace("20240229/20250228", "20240228/20250131")
+    if purpose == "availability":
+        c["params"]["end"] = "2025-02-27"
+        c["path"] = c["path"].replace("20250228", "20250227")
+    if purpose == "leap":
+        c["params"]["end"] = "2025-01-31"
+        c["path"] = c["path"].replace("20250228", "20250131")
+    if purpose == "official":
+        # Ejemplo y controles parciales de la ficha oficial, sin autenticación.
+        for n in (2, 4, 6):
+            c = rows[f"ER-{n:02}"]
+            c["params"].update(year=2009, month=12)
+            c["path"] = c["path"].replace("2025/09", "2009/12")
+            if "bank" in c["params"]:
+                c["params"]["bank"] = "012"
+                c["path"] = c["path"].replace("/instituciones/001", "/instituciones/012")
+            if "account" in c["params"]:
+                c["params"]["account"] = "4100000"
+                c["path"] = c["path"].replace("/cuentas/411000000", "/cuentas/4100000")
+    if purpose == "previous":
+        for k in ("DOL-04", "EUR-04"):
+            c = rows[k]
+            c["params"]["period"] = "2026-12-24"
+            c["path"] = c["path"].replace("2025/09/dias/02", "2026/12/dias/24")
     assert set(rows) == EXPECTED
     order = [
         "BEST-06",
@@ -302,7 +369,15 @@ def independent(obs):
         with adapter.send(req, timeout=20, stream=True, verify=True, proxies={}) as r:
             obs.http = r.status_code
             obs.delay = retry_delay(r.headers.get("Retry-After"))
-            require(200 <= obs.http < 300, "http_control")
+            if not 200 <= obs.http < 300:
+                # Clasificar solo señales conocidas, sin copiar texto del servidor.
+                if p == "best" and obs.http == 400:
+                    text = r.content.decode("utf-8", "ignore").lower()
+                    if re.search(r"12\s*(?:meses|months)|365\s*(?:d.as|days)|1\s*(?:a.o|year)", text):
+                        raise Mismatch("limite_rango")
+                    if "fecha" in text or "date" in text:
+                        raise Mismatch("fecha_control")
+                raise Mismatch("http_control")
             return r.json()
     finally:
         adapter.close()
@@ -325,6 +400,7 @@ class Campaign:
         self.cases = cases()
         self.current = {}
         self.secret = {}
+        self.comparison = None
 
     def persist(self):
         save(self.path, self.state)
@@ -378,6 +454,11 @@ class Campaign:
                 a["integrity"] = True
             if k == "BEST-06":
                 self.pacer.remaining, self.pacer.limit = budget(data)
+            if k.startswith("CAP") and "last" in case["params"]:
+                if kind == "diagnostic" and self.comparison is not None and self.comparison[0] == case:
+                    a["coincidencia_sdk"] = self.comparison[1] == data
+                else:
+                    self.comparison = (case, data)
             a["checks"] = validate(case, data, self.cache, self.cases["BEST-01"]["params"]["code"])
             a.update(status="ok", reason="compatible")
         except errors.CmfError as err:
@@ -385,6 +466,10 @@ class Campaign:
             obs.http = err.status_code
         except Mismatch as err:
             a.update(reason=err.args[0])
+            if a["reason"] == "regresion":
+                a["checks"] = months_summary(data["AdecuacionDeCapital"])
+        except requests.exceptions.Timeout:
+            a.update(reason="timeout_control")
         except (ssl.SSLError, requests.exceptions.SSLError):
             a.update(reason="tls")
         except Exception as err:
@@ -421,6 +506,8 @@ class Campaign:
             purpose in PURPOSES and set(ids) <= set(self.cases) and len(set(ids)) == len(ids), "plan"
         )
         todo = [k for k in ids if purpose != "initial" or not self.done(k)]
+        if purpose == "paired":
+            require(all(provider(k) == "bancos" for k in todo), "plan")
         if any(provider(k) == "best" for k in todo):
             todo = ["BEST-06"] + [k for k in todo if k != "BEST-06"]
         for p in HOSTS:
@@ -431,7 +518,7 @@ class Campaign:
                         time=now(),
                         provider=p,
                         ids=group,
-                        planned=len(group),
+                        planned=len(group) * (2 if purpose == "paired" else 1),
                         sha=self.sha,
                         purpose=purpose,
                         hypothesis=PURPOSES[purpose],
@@ -451,6 +538,9 @@ class Campaign:
             if k == "BEST-06" and any(a["id"] == k for a in self.state["attempts"]):
                 kind = "control"
             a = self.attempt(k, kind)
+            if purpose == "paired" and provider(k) not in self.stopped and a["http"] != 429:
+                self.attempt(k, "diagnostic")
+                self.comparison = None
             if a["http"] == 429 and provider(k) not in self.stopped and a["wait"] <= 300:
                 self.state["batches"].append(
                     dict(
@@ -491,8 +581,15 @@ class Campaign:
                     expected = [x for x in ref if x[0] in dates]
                 else:
                     expected = [x for x in ref if p["start"] <= x[0] <= p["end"]]
-                counts = compare(values, expected)
-                ok = match(counts) and len(expected) > 0
+                # El cuadro puede repetir la serie. Cada copia completa debe
+                # coincidir por separado, sin deduplicar ni compensar errores.
+                copies = []
+                pos = 0
+                for size in cache[k + "-sizes"]:
+                    copies.append(compare(values[pos : pos + size], expected))
+                    pos += size
+                counts = {"copias": copies, "intervalo": len(expected)}
+                ok = bool(expected and copies and pos == len(values) and all(map(match, copies)))
                 self.state["controls"].append(dict(test=k, details=counts, passed=ok, sha=self.sha))
                 if not ok:
                     self.current[k].update(status="pending", reason="control_best")
@@ -517,6 +614,7 @@ def main():
     ):
         raise RuntimeError("destino local")
     campaign = Campaign(directory / "progreso.json", opts.sha, load_key)
+    campaign.cases = cases(opts.purpose)
     campaign.run(list(campaign.cases) if opts.ids == ["all"] else opts.ids, opts.purpose)
 
 

@@ -115,6 +115,8 @@ Todas las excepciones de dominio heredan de `cmf.errors.CmfError`. Exponen `prov
 
 Los [códigos de Bancos](https://api.cmfchile.cl/api-codigos-de-error.html) reconocidos en errores prevalecen incluso con 200. El tiempo `timeout` es positivo y finito en segundos por conexión e inactividad de lectura, por intento. No acota la descarga total. Una llamada válida utiliza un GET por defecto. `retries` es un entero no negativo de intentos adicionales, solo por timeout o 502, 503 y 504 sin error identificado. Cada intento puede gastar cuota. `Retry-After` impide la repetición automática y se conservan segundos válidos sin dormir.
 
+Las [limitaciones observadas](docs/contrato.md#límites-de-interoperabilidad-observados-el-25-de-diciembre-de-2026) incluyen una redirección de resultados, regresiones de capital con un mes adicional y un rechazo de cuadro con inicio bisiesto. La cobertura de rutas no garantiza que el proveedor devuelva datos para cada combinación.
+
 [Bancos](https://api.cmfchile.cl/uso-de-api-key.html) publica 10.000 consultas mensuales y [BEST](https://best.cmfchile.cl/api/limites) 10 por minuto, 100 diarias y 3.000 mensuales. El saldo efectivo puede ser inferior. La aplicación decide el ritmo y el proveedor.
 
 ## Seguridad y desarrollo
@@ -131,4 +133,4 @@ python -m mypy --strict cmf
 python -m build
 ```
 
-Las pruebas bloquean la red y usan valores sintéticos. Los [ensayos en vivo](docs/validacion.md) requieren activación y presupuesto explícitos. No forman parte de la instalación ni de CI.
+Las pruebas bloquean la red y usan valores sintéticos. La [tabla de escenarios](docs/escenarios.md) relaciona cada requisito con sus pruebas. Los [ensayos en vivo](docs/validacion.md) requieren activación y presupuesto explícitos. No forman parte de la instalación ni de CI.

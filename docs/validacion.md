@@ -20,3 +20,18 @@ El primer GET de BEST es consumo. Se leen en memoria los saldos y el límite por
 El registro atómico privado incluye el plan de cada lote y los intentos antes de transmitir. Los fallos locales no cuentan como tráfico. Con `initial` se omiten resultados vigentes aprobados. Solo se repite un ID por una hipótesis identificada. Los controles independientes usan el adaptador de requests con redirecciones y reintentos deshabilitados. Los errores ambiguos se dejan pendientes. Un rechazo de acceso, fallo TLS o agotamiento de cuota requiere detener el servicio afectado e investigar antes de reanudar. Ninguna incidencia se atribuye automáticamente a la CMF.
 
 Se empieza por los catálogos de cuentas e instituciones. Para CAP-07 a CAP-20 se usa noviembre de 2020. BEST-05 comprueba el aniversario de febrero de 2024 y el control adicional de BEST-03 el de 2016. La validación compara datos en memoria y conserva únicamente resultados agregados. No se guardan respuestas ni valores de consumo. Los controles se ejecutan en el mismo proceso que las consultas que necesitan comparar.
+
+En las pruebas reales se sustituyen las cuentas de ejemplo de BAL y ER por `100000000` y `411000000`, presentes en los catálogos del periodo. Las filas de contrato simuladas mantienen los valores originales. El control `history` permite contrastar el año 2008 y `periodo2`. El propósito `paired` compara las regresiones de capital con una segunda solicitud independiente y `short` contrasta un mes. `official` selecciona el ejemplo publicado de ER y `otherbank` cambia solo la institución. Los propósitos `availability`, `calendar`, `leap` y `leap_control` aíslan los bordes de calendario. Ninguna de estas decisiones del ensayo altera los filtros de los clientes.
+
+Para reproducir la ejecución local, prepara el directorio temporal con un subdirectorio `tools` que contenga `__init__.py`, `live.py`, `contract.py` y `semantic.py`, y otro `tests` que contenga `routes.json`. Compara los archivos con los del commit validado. En ese directorio de confianza, crea un lanzador `ensayo.py` con este contenido.
+
+```python
+from pathlib import Path
+import runpy
+import sys
+
+sys.path.append(str(Path(__file__).resolve().parent))
+runpy.run_module("tools.live", run_name="__main__")
+```
+
+Ejecuta ese archivo con el Python del entorno instalado y las opciones `-I -B`, seguidas de la ruta del lanzador y los argumentos obligatorios indicados antes. Mantén el registro en el mismo directorio privado para reanudar la campaña. La lectura opcional de las dos variables de usuario o sistema pertenece exclusivamente al lanzador de Windows.
