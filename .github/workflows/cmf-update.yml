@@ -1,0 +1,90 @@
+name: CMF R3
+
+on:
+  push:
+    branches: [cmf-update]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: ""
+      - name: Revisar contrato y tipos
+        run: |
+          python -c "from tools.distribution import check_environment; check_environment()"
+          python -m pip install -q -r requirements-dev.txt requests
+          python -m tools.contract
+          python -m pytest -q tools/test_inventory.py
+          python -m mypy --strict cmf tests/typing_examples.py
+      - name: Construir y verificar
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python -m build
+          python tools/distribution.py audit "$GITHUB_SHA"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cmf-dist
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/manifest.json
+          if-no-files-found: error
+          retention-days: 1
+
+  install:
+    needs: build
+    name: ${{ matrix.os }} / ${{ matrix.python }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          cache: ""
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cmf-dist
+          path: dist
+      - name: Probar wheel y sdist en dos entornos externos
+        run: python tools/distribution.py install "$GITHUB_SHA"
+
+  reject:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.10"
+          cache: ""
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cmf-dist
+          path: dist
+      - name: Comprobar ambos rechazos por versión
+        run: python tools/distribution.py reject "$GITHUB_SHA"

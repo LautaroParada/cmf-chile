@@ -1,8 +1,5 @@
-# -*- coding: utf-8 -*-
-"""
-Created on Tue Oct  4 15:30:39 2022
+"""Clientes de la Comisión para el Mercado Financiero de Chile."""
 
-@author: lauta
-"""
+from ._clients import CMF, CmfBancos, CmfBest
 
-from .cmf_bancos_v3 import CmfBancos
+__all__ = ["CMF", "CmfBancos", "CmfBest"]

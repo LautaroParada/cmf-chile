@@ -1,360 +1,134 @@
-# Cliente de Python para la API de la CMF
+# cmf-chile
 
-[![forthebadge made-with-python](http://ForTheBadge.com/images/badges/made-with-python.svg)](https://www.python.org/)
+SDK de Python 3.11 o superior para consultar [Bancos v3](https://api.cmfchile.cl/documentacion/index.html) y [BEST+](https://best.cmfchile.cl/api/guia-documentacion) (APIBEST v1) de la CMF de Chile. La versión 2.0.0rc1 es una candidata local. Esta versión no se ha publicado en PyPI.
 
+## Instalación
 
-[![Python Version](https://img.shields.io/badge/Python-3.8+-blue.svg)](https://shields.io/) ![Maintenance](https://img.shields.io/badge/Maintained%3F-yes-green.svg) [![PyPI license](https://img.shields.io/pypi/l/ansicolortags.svg)](https://pypi.python.org/pypi/ansicolortags/) [![PyPI status](https://img.shields.io/pypi/status/ansicolortags.svg)](https://pypi.python.org/pypi/ansicolortags/)
+Desde el directorio de artefactos elige un formato. Se admite Windows, macOS y Linux. La única dependencia directa es requests.
 
-
-Este paquete de Python proporciona una interfaz fácil de usar para la [API de la Comisión para el Mercado Financiero de Chile](https://api.cmfchile.cl/documentacion/UTM.html) (CMF). Permite recuperar reportes bancarios e indicadores financieros para un análisis más profundo.
-
-- [Requisitos mínimos](#requisitos-mínimos)
-- [Instalación](#instalación)
-- [Uso básico](#uso-básico)
-- [Documentación de los metodos](#documentación-de-los-métodos)
-  - [Indicadores Financieros Chilenos](#indicadores-financieros-chilenos)
-  - [Reportes Bancarios Chilenos](#reportes-bancarios-chilenos)
-- [Disclaimer](#disclaimer)
-
-## Requisitos mínimos
-
-- Python 3.8+
-- requests
-- dateutil
-
-## Instalación (TBD)
-
-*De momento estoy recuperando mi acceso a mi cuenta de Pypi, por ende, no se puede instalar directo. A pesar de eso, se puede ocupar de manera local redireccionando la carpeta a donde se guardo el fichero*
-
-El paquete se puede instalar fácilmente utilizando `pip`. Solo necesitas ejecutar el siguiente comando:
-
-```bash
-
+```sh
+python -m pip install ./cmf_chile-2.0.0rc1-py3-none-any.whl
+# O desde las fuentes
+python -m pip install ./cmf_chile-2.0.0rc1.tar.gz
 ```
 
-## Uso básico
+## Autenticación y uso
 
-`CmfBancos` es una clase que unifica la funcionalidad de las clases `IndicadoresFinancierosChilenos` y `ReportesBancariosChilenos`, permitiendo un acceso más conveniente a todas las funciones.
+Configura `API_CMF` para Bancos y `API_CMF_BEST` para BEST en el entorno de tu aplicación. Solo hace falta la clave del proveedor elegido. Para desarrollo puedes copiar la plantilla vacía `.env.example` a un archivo privado. Si instalas python-dotenv en la aplicación, carga allí el archivo con `load_dotenv(".env", override=False)` desde un directorio de confianza. El SDK no busca archivos, no escribe credenciales y no accede al registro.
 
-La clase `CmfBancos` hereda de ambas clases, por lo que todos los métodos descritos anteriormente para `IndicadoresFinancierosChilenos` y `ReportesBancariosChilenos` están disponibles en una instancia de `CmfBancos`.
+```python
+from cmf import CMF, CmfBancos, CmfBest
 
-Para crear una instancia de `CmfBancos`, necesitas proveer tu API key como un argumento al inicializador. Puedes también proporcionar un tiempo de espera (en segundos) que se utilizará para todas las solicitudes a la API.
+with CmfBancos() as bancos:
+    balance = bancos.balance(year=2025, month=9, bank="001")
+    registros = balance["CodigosBalances"]  # selección explícita de la aplicación
+    estado = bancos.income_statement(year=2025, account="4100000")
 
-Ejemplo de uso:
+serie = "CMF_CONT_MOR_90DMAS_CONSOL_CHV_STO_RAZ_PORC_MONT"
+cuadro = "CMF_CONT_MOR_90DMAS_CONSOL_STO_RAZ_PORC_MONT"
+with CmfBest() as best:
+    completa = best.series(serie)
+    reciente = best.series(serie, last=12)
+    intervalo = best.series(serie, start="2022-09-01", end="2026-10-31")
+    tabla = best.tables(cuadro, last=12)
+    rango = best.tables(cuadro, start="2024-02-29", end="2025-02-28")
+
+with CMF(timeout=20, retries=0) as cmf:
+    uf = cmf.bancos.indicator("uf", period="2025-09")
+    tasas = cmf.bancos.indicator("tmc", after="2025-09")
+    consumo = cmf.best.usage()  # respuesta privada
+```
+
+Los dos clientes aceptan `(api_key=None, timeout=20, *, retries=0)`. El agrupador acepta `CMF(*, bancos_api_key=None, best_api_key=None, timeout=20, retries=0)`. Crea cada cliente al acceder a su propiedad. Una clave explícita de texto prevalece sobre la variable correspondiente. Solo `None` delega en el entorno. Claves vacías o con controles fallan antes del envío. Cada instancia fija su clave al resolverla por primera vez en una llamada válida. Si falta, configura el entorno y vuelve a llamar. Para rotarla, crea una instancia nueva. Usa `close()` o un contexto. Cada cliente reutiliza su propia conexión para consultas secuenciales. Usa instancias separadas si consultas en paralelo.
+
+## Referencia
+
+Los filtros se pasan por nombre, salvo `code` y `tag` que también pueden ocupar la primera posición. `None` omite filtros opcionales. La [matriz de 117 ejemplos](openspec/changes/cmf-update/routes.md) indica el sufijo exacto, la fuente y el ID de cada prueba. El [contraste documental](docs/contrato.md) distingue límites y discrepancias. La [guía de migración](docs/migracion.md) cubre los 23 métodos anteriores.
+
+### Bancos
+
+`year` es un entero de cuatro dígitos y `month` un entero de 1 a 12. `bank` es texto de tres dígitos ASCII y `account` texto de uno o más dígitos ASCII, con ceros iniciales. Los campos enteros rechazan booleanos. `999` se documenta como sistema en fichas y capital. No se presume que el agregado exista para cada consulta.
+
+| Método | Argumentos y alcance |
+|---|---|
+| `balance` | `year`, con `bank`, `account` o ambos. `month` opcional. Para historia, sustituye `year` por `period` de texto (`periodo1`, `periodo2` o `periodo3`) con mes y banco obligatorios y cuenta opcional. |
+| `income_statement` | Mismos filtros para resultados. Una consulta anual es un solo GET. |
+| `institutions` | Bancos por `statement` de texto (`balance` o `income`), `year` y `month`. |
+| `accounts` | Catálogo de cuentas por `statement`, `year` y `month`. |
+| `profile` | Perfil por `bank`, `year` y `month`. |
+| `shareholders` | Accionistas por `bank`, `year` y `month`. |
+| `officers` | Integrantes por `bank`, `year` y `month`. |
+| `capital` | `bank` e `indicator` con `year` y `month`, o con `last` (entero positivo). `irs` mide patrimonio efectivo sobre activos ponderados por riesgo de crédito e `ire` capital básico sobre activos totales. Solo con `last` se añaden `capbas` (capital básico) y `patefe` (patrimonio efectivo). |
+| `capital_components` | `bank`, `year` y `month`. El total se pide sin `group` ni `detail`. Grupos y detalles de texto admitidos son `activos` (apc, atc), `patrimonioefectivo` (cb, pv, bs, im, ad) y `limites` (bs_cb, im_cb, pv_ap). El detalle exige su grupo. |
+| `indicator` | `code` y un modo de la tabla siguiente. Fechas de calendario en texto, con precisión A = YYYY, M = YYYY-MM, D = YYYY-MM-DD. |
+
+| Código | Sin filtro | `period` | `before` | `after` | `start` y `end` |
+|---|---|---|---|---|---|
+| dolar, euro | Sí | A M D | A M D | A M D | A M D |
+| uf | Sí | A M D | A M D | A M D | A M |
+| ipc, utm | Sí | A M | A M | A M | A M |
+| tip, tmc | No | A M | M | A M | M |
+
+No combines selectores. Ambos extremos deben tener la misma precisión y estar ordenados. `after="2025"` pide observaciones posteriores al cierre del año. `after="2025-09"` pide las posteriores a septiembre. TAB UF 360 está suspendida. La cobertura reciente de capital puede ser incompleta. No se rellenan meses.
+
+### BEST
+
+- `series(code)` pide la serie completa, que puede ser extensa. `last` admite enteros entre 1 y 100. Alternativamente, `start` y `end` admiten hasta diez años.
+- `tables(tag)` exige `last` de 1 a 12 o ambas fechas con un máximo de doce meses.
+- `usage()` consulta estadísticas de consumo únicamente al invocarla.
+
+Usa el identificador de texto original sin codificar del [catálogo](https://best.cmfchile.cl/api/catalogo). Se conserva como un segmento. No se aceptan barras, signos de consulta, fragmentos, escapes previos, controles, espacios de borde ni segmentos de navegación. No se instala un catálogo local. Las fechas se expresan como YYYY-MM-DD. Se acepta el aniversario inclusivo, ajustando un 29 de febrero al 28 cuando corresponde. No se recortan ni dividen rangos.
+
+## Resultado, errores y coste
+
+Por defecto recibes la raíz JSON en tipos Python, incluidos metadatos, nulos, campos futuros, duplicados y listas vacías. No se transforman fechas, unidades ni tipos, ni se filtra por el reloj local. `raw=True` devuelve el cuerpo íntegro descomprimido como bytes, útil para conservar la representación decimal. Bancos ofrece `format="json"` por defecto o `format="xml", raw=True`. JSONP requiere `raw=True`, JSON y `callback` de texto con nombre simple ASCII (letras, dígitos, $ o _, sin dígito inicial). Nunca se evalúa contenido. BEST solo ofrece JSON. Los bytes conservan el control de errores del proveedor.
 
 ```python
 from cmf import CmfBancos
-import os
+from cmf.errors import CmfDataError, CmfError
 
-# Utiliza la variable de entorno CMF_API_KEY para la API key
-api_key = os.getenv("CMF_API_KEY")
-
-# Crea una instancia de CmfBancos
-cmf_client = CmfBancos(api_key)
-
-# Ahora puedes utilizar todos los métodos descritos anteriormente
-dolares = cmf_client.get_dolares(from_="2023/01/01", to_="2023/07/01")
-balance = cmf_client.ac_riesgo_credito(cantidad="12", instituciones="001")
-
-print(dolares)
-print(balance)
+try:
+    with CmfBancos() as client:
+        datos = client.capital_components(bank="001", year=2020, month=11)
+except CmfDataError:
+    datos = None
+except CmfError as exc:
+    raise RuntimeError(exc.provider, exc.operation, exc.reason, exc.status_code) from exc
 ```
 
-Es altamente recomendable guardar tus claves o API kets en tus variables de entorno. Un tutorial corto sobre como hacerlo, lo puedes encontrar en el siguiente [video](https://www.youtube.com/watch?v=IolxqkL7cD8):
-
-[![Demo enviroment variables](https://j.gifs.com/LZlj1D.gif)](https://www.youtube.com/watch?v=IolxqkL7cD8)
-
-## Documentación de los métodos
-
-### Indicadores Financieros Chilenos
-
-Por defecto, si no se proporciona una fecha de inicio (`from_`), se establecerá en un año antes de la fecha de fin (`to_`). Si no se proporciona una fecha de fin, se establecerá en la fecha actual. Si no se proporcionan ambas fechas, la fecha de inicio será un año antes de la fecha actual y la fecha de fin será la fecha actual. Todos los métodos aceptan el formato "YYYY/MM/DD" si se desean datos diarios. Si se desean datos mensuales se debe ingresar el formato "YYYY/MM".
-
-Los siguientes son los métodos disponibles en la clase `IndicadoresFinancierosChilenos`:
-
-- `get_dolares(from_:str = None, to_:str = None)`: 
-  - **from_** (str, optional): La fecha de inicio en formato "YYYY/MM/DD" para obtener los datos de tipo de cambio de dólares. 
-  - **to_** (str, optional): La fecha de fin en formato "YYYY/MM/DD" para obtener los datos de tipo de cambio de dólares.
-
-  Obtiene los datos de tipo de cambio de dólares para el período especificado.
-  
-  Ejemplo de uso:
-  
-  ```python
-  dolares = cmf_client.get_dolares(from_="2023/01/01", to_="2023/07/01")
-  print(dolares)
-  ```
-
-- `get_euros(from_:str = None, to_:str = None)`: 
-  - **from_** (str, optional): La fecha de inicio en formato "YYYY/MM/DD" para obtener los datos de tipo de cambio de euros. 
-  - **to_** (str, optional): La fecha de fin en formato "YYYY/MM/DD" para obtener los datos de tipo de cambio de euros.
-  
-  Obtiene los datos de tipo de cambio de euros para el período especificado.
-  
-  Ejemplo de uso:
-  
-  ```python
-  euros = cmf_client.get_euros(from_="2023/01/01", to_="2023/07/01")
-  print(euros)
-  ```
-
-- `get_ipc(from_:str = None, to_:str = None)`: 
-  - **from_** (str, optional): El mes de inicio en formato "YYYY/MM" para obtener los datos del Índice de Precios al Consumidor (IPC). 
-  - **to_** (str, optional): El mes de fin en formato "YYYY/MM" para obtener los datos del IPC.
-  
-  Obtiene los datos del Índice de Precios al Consumidor (IPC) para el período especificado.
-  
-  Ejemplo de uso:
-  
-  ```python
-  ipc = cmf_client.get_ipc(from_="2023/01", to_="2023/07")
-  print(ipc)
-  ```
-
-- `get_tip(from_:str = None, to_:str = None)`: 
-  - **from_** (str, optional): El mes de inicio en formato "YYYY/MM" para obtener los datos de la Tasa de Interés Promedio (TIP). 
-  - **to_** (str, optional): El mes de fin en formato "YYYY/MM" para obtener los datos de la TIP.
-  
-  Obtiene los datos de la Tasa de Interés Promedio (TIP) para el período especificado.
-  
-  Ejemplo de uso:
-  
-  ```python
-  tip = cmf_client.get_tip(from_="2023/01", to_="2023/07")
-  print(tip)
-  ```
-
-- `get_tmc(from_:str = None, to_:str = None)`: 
-  - **from_** (str, optional): El mes de inicio en formato "YYYY/MM" para obtener los datos de la Tasa Máxima Convencional (TMC). 
-  - **to_** (str, optional): El mes de fin en formato "YYYY/MM" para obtener los datos de la TMC.
-
-
-  
-  Obtiene los datos de la Tasa Máxima Convencional (TMC) para el período especificado.
-  
-  Ejemplo de uso:
-  
-  ```python
-  tmc = cmf_client.get_tmc(from_="2023/01", to_="2023/07")
-  print(tmc)
-  ```
-
-- `get_uf(from_:str = None, to_:str = None)`: 
-  - **from_** (str, optional): El mes de inicio en formato "YYYY/MM" para obtener los datos de la Unidad de Fomento (UF). 
-  - **to_** (str, optional): El mes de fin en formato "YYYY/MM" para obtener los datos de la UF.
-  
-  Obtiene los datos de la Unidad de Fomento (UF) para el período especificado.
-  
-  Ejemplo de uso:
-  
-  ```python
-  uf = cmf_client.get_uf(from_="2023/01", to_="2023/07")
-  print(uf)
-  ```
-
-- `get_utm(from_:str = None, to_:str = None)`: 
-  - **from_** (str, optional): El mes de inicio en formato "YYYY/MM" para obtener los datos de la Unidad Tributaria Mensual (UTM). 
-  - **to_** (str, optional): El mes de fin en formato "YYYY/MM" para obtener los datos de la UTM.
-  
-  Obtiene los datos de la Unidad Tributaria Mensual (UTM) para el período especificado.
-  
-  Ejemplo de uso:
-  
-  ```python
-  utm = cmf_client.get_utm(from_="2023/01", to_="2023/07")
-  print(utm)
-  ```
-
-### Reportes Bancarios Chilenos
-
-- `instituciones_bancarias()`: 
-
-    No recibe ningún parámetro de entrada. Obtiene el listado completo de instituciones bancarias disponibles en Chile de hace tres meses atrás. 
-
-    Para proximas versiones del paquete se espera incluir la funcionalidad de "viaje en el tiempo", es decir, mostrar las instituciones bancarias chilenas para un periodo especifico en el tiempo (e.g. Mayo de 2013)
-
-    Ejemplo de uso:
-
-    ```python
-    instituciones = cmf_client.instituciones_bancarias()
-    print(instituciones)
-    ```
-
-- `ac_capital_basico(cantidad:str, instituciones:str)`: 
-
-    Obtiene el capital básico para múltiples períodos de tiempo de las instituciones bancarias especificadas.
-
-    Ejemplo de uso:
-
-    ```python
-    capital_basico = cmf_client.ac_capital_basico(cantidad="12", instituciones="001")
-    print(capital_basico)
-    ```
-
-- `ac_patrimonio_efectivo(cantidad:str, instituciones:str)`: 
-
-    Obtiene el patrimonio efectivo para múltiples períodos de tiempo de las instituciones bancarias especificadas.
-
-    Ejemplo de uso:
-
-    ```python
-    patrimonio_efectivo = cmf_client.ac_patrimonio_efectivo(cantidad="12", instituciones="001")
-    print(patrimonio_efectivo)
-    ```
-
-- `ac_riesgo_credito(cantidad:str, instituciones:str)`: 
-
-    Obtiene los activos ponderados por riesgo de crédito (IRS) para múltiples períodos de tiempo de las instituciones bancarias especificadas.
-
-    Ejemplo de uso:
-
-    ```python
-    riesgo_credito = cmf_client.ac_riesgo_credito(cantidad="12", instituciones="001")
-    print(riesgo_credito)
-    ```
-
-- `ac_capital_activos(cantidad:str, instituciones:str)`: 
-
-    Obtiene el cociente de capital básico / activos totales (IRE) para múltiples períodos de tiempo de las instituciones bancarias especificadas.
-
-    Ejemplo de uso:
-
-    ```python
-    capital_activos = cmf_client.ac_capital_activos(cantidad="12", instituciones="001")
-    print(capital_activos)
-    ```
-
-- `ac_componentes_todos(year:str, month:str, instituciones:str)`: 
-
-    Obtiene todas las cifras de los componentes de la Adecuación de Capital para la institución y el período de tiempo especificados.
-
-    Ejemplo de uso:
-
-    ```python
-    componentes_todos = cmf_client.ac_componentes_todos(year='2020', month='09', instituciones="001")
-    print(componentes_todos)
-    ```
-
-- `bs_institucion(year:str, instituciones:str)`: 
-
-    Obtiene el balance de una institución con resultados para todos los meses del año especificado.
-
-    Ejemplo de uso:
-
-    ```python
-    balance_institucion = cmf_client.bs_institucion(year="2022", instituciones="001")
-    print(balance_institucion)
-    ```
-
-- `bs_lista_cuentas(year:str, month:str)`: 
-
-    Obtiene la lista de cuentas existentes en el balance durante el mes y el año especificado.
-
-    Ejemplo de uso:
-
-    ```python
-    lista_cuentas = cmf_client.bs_lista_cuentas(year="2022", month="09")
-    print(lista_cuentas)
-    ```
-
-- `bs_cuentas_instituciones(year:str, codigo_cuenta:str)`: 
-
-    Obtiene el detalle de una cuenta del balance durante el año especificado para todas las instituciones.
-
-    Ejemplo de uso:
-
-    ```python
-
-    # Detalle de la cuenta de Cuentas por cobrar a filiales del banco por servicios prestados (aplica solo a nivel individual del banco).
-    cuenta_instituciones = cmf_client.bs_cuentas_instituciones(year="2022", codigo_cuenta="190000600")
-    print(cuenta_instituciones)
-    ```
-
-- `bs_historico_cuenta_institucion(periodo:str, month:str, codigo_cuenta:str, instituciones:str)`: 
-
-    Obtiene el detalle de una cuenta del balance durante el mes especificado y un periodo predeterminado de años para las instituciones especificadas. El parametro ´´´periodo´´´ puede tener los siguientes valores: "periodo1" (Años 1995-2007), "periodo2" (2008) y "periodo3" (2009-hoy).
-
-    Ejemplo de uso:
-
-    ```python
-    historico_cuenta = cmf_client.bs_historico_cuenta_institucion(
-                                                                  periodo='periodo3', 
-                                                                  month='06',
-                                                                  codigo_cuenta='246000304',
-                                                                  instituciones='001'
-                                                                  )
-    print(historico_cuenta)
-    ```
-
-- `er_institucion(year:str, instituciones:str)`: 
-
-    Obtiene el estado de resultados de una institución para el año especificado. Para este metodo es recomendable cambiar el parametro ´´´timeout´´´ a un numero grande (e.g. 10000). Lo anterior se debe a que la respuesta enviada desde la API es muy grande y toma bastante tiempo. Eventualmente la misma API de la CMF puede tener un timeout que aborte la couminicación de la solicitud. **Se recomienda buscar la cuentas de mayor impacto y solicitarlas de manera individual por banco.**
-
-    Ejemplo de uso:
-
-    ```python
-    estado_resultados = cmf_client.er_institucion(year="2022", instituciones="001")
-    print(estado_resultados)
-    ```
-
-- `er_lista_cuentas(year:str, month:str)`: 
-
-    Obtiene la lista de cuentas existentes en el estado de resultados durante el mes y el año especificado. **Considerar que todos los reportes tienen un desface de 3 o 4 meses (trimestre) respecto a la fecha actual.**
-
-    Ejemplo de uso:
-
-    ```python
-    lista_cuentas_er = cmf_client.er_lista_cuentas(year="2023", month="01")
-    print(lista_cuentas_er)
-    ```
-
-- `er_cuenta_instituciones(year:str, month:str, codigo_cuenta:str)`: 
-
-    Obtiene el detalle de una cuenta del estado de resultados durante el mes y el año especificado para todas las instituciones.
-
-    Ejemplo de uso:
-
-    ```python
-    # Solicitar los datos para las Comisiones por asesorías financieras durante Enero de 2023
-    cuenta_instituciones_er = cmf_client.er_cuenta_instituciones(year="2022", month="09", codigo_cuenta="416280224")
-    print(cuenta_instituciones_er)
-    ```
-
-- `fb_perfil_institucion(instituciones:str, year:str, month:str)`: 
-
-    Obtiene el perfil de una institución financiera para el año y mes especificados.
-
-    Ejemplo de uso:
-
-    ```python
-    perfil_institucion = cmf_client.fb_perfil_institucion(instituciones="001", year="2022", month="09")
-    print(perfil_institucion)
-    ```
-
-- `fb_accionistas_institucion(instituciones:str, year:str, month:str)`: 
-
-    Obtiene los accionistas de una institución financiera para el año y mes especificados.
-
-    Ejemplo de uso:
-
-    ```python
-    accionistas_institucion = cmf_client.fb_accionistas_institucion(instituciones="001", year="2022", month="09")
-    print(accionistas_institucion)
-    ```
-
-- `fb_ejecutivos_institucion(instituciones:str, year:str, month:str)`: 
-
-    Obtiene los ejecutivos principales de una institución financiera para el año y mes especificados.
-
-    Ejemplo de uso:
-
-    ```python
-    ejecutivos_institucion = cmf_client.fb_ejecutivos_institucion(instituciones="001", year="2022", month="09")
-    print(ejecutivos_institucion)
-    ```
-
-## Disclaimer
-
-La información contenida en este documento es solo para fines informativos y educativos. Nada de lo contenido en este documento se podrá interpretar como asesoramiento financiero, legal o impositivo. El contenido de este documento corresponde únicamente a la opinión del autor, el cual no es un asesor financiero autorizado ni un asesor de inversiones registrado. El autor no está afiliado como promotor de los servicios de la CMF.
-
-Este documento no es una oferta para vender ni comprar instrumentos financieros. Nunca invierta más de lo que puede permitirse perder. Usted debe consultar a un asesor profesional registrado antes de realizar cualquier inversión.
+Todas las excepciones de dominio heredan de `cmf.errors.CmfError`. Exponen `provider`, `operation`, `reason`, `status_code`, `provider_code` y `retry_after`. El estado pertenece al último intento y vale `None` si no se recibió uno. Los argumentos obligatorios ausentes o desconocidos generan `TypeError`.
+
+| Excepción | Interpretación |
+|---|---|
+| CmfConfigurationError | Clave, opciones locales o traza insegura. |
+| CmfValidationError, CmfUnsupportedError | Filtro inválido o recurso suspendido. Cero envíos. |
+| CmfRequestError | Solicitud rechazada, Bancos 70–75 (404 con 71 es fecha inválida), HTTP 400 o 422 genérico. |
+| CmfDataError | 80 sin datos, 81 pendiente de publicación. |
+| CmfRateLimitError | 90, Bancos 420 o HTTP 429. |
+| CmfAuthenticationError | 91 rechazo, 92 o `missing_api_key` ausencia, Bancos 421 o HTTP 401. Un 401 genérico no demuestra revocación. |
+| CmfPermissionError | HTTP 403. |
+| CmfServiceError | 60 o HTTP 5xx. |
+| CmfHTTPError | Redirecciones bloqueadas u otros estados. |
+| CmfTimeoutError | Tiempo de conexión o lectura agotado. |
+| CmfTransportError | TLS, conexión, protocolo previo al estado o cuerpo interrumpido. Nunca se devuelven bytes parciales. |
+| CmfDecodeError | JSON ilegible con cuerpo completo en modo decodificado. |
+
+Los [códigos de Bancos](https://api.cmfchile.cl/api-codigos-de-error.html) reconocidos en errores prevalecen incluso con 200. El tiempo `timeout` es positivo y finito en segundos por conexión e inactividad de lectura, por intento. No acota la descarga total. Una llamada válida utiliza un GET por defecto. `retries` es un entero no negativo de intentos adicionales, solo por timeout o 502, 503 y 504 sin error identificado. Cada intento puede gastar cuota. `Retry-After` impide la repetición automática y se conservan segundos válidos sin dormir.
+
+[Bancos](https://api.cmfchile.cl/uso-de-api-key.html) publica 10.000 consultas mensuales y [BEST](https://best.cmfchile.cl/api/limites) 10 por minuto, 100 diarias y 3.000 mensuales. El saldo efectivo puede ser inferior. La aplicación decide el ritmo y el proveedor.
+
+## Seguridad y desarrollo
+
+requests prepara el GET y una conexión HTTPS por cliente lo envía con verificación de certificado. Bancos autentica por consulta y BEST por cabecera, sin redirecciones, proxies del entorno, cookies compartidas ni .netrc. El transporte evita los registros de URL de urllib3 y rechaza la depuración de http.client. No habilites interceptores, volcados de memoria, inspección de variables locales o trazas externas en procesos con claves. Protege también las respuestas de fichas y consumo.
+
+Desde el clon, en un entorno virtual, instala las herramientas separadas y ejecuta las pruebas ordinarias sin credenciales.
+
+```sh
+python -m pip install -r requirements-dev.txt requests
+python -m tools.contract
+python -m pytest
+python -m mypy --strict cmf
+python -m build
+```
+
+Las pruebas bloquean la red y usan valores sintéticos. Los [ensayos en vivo](docs/validacion.md) requieren activación y presupuesto explícitos. No forman parte de la instalación ni de CI.

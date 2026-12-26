@@ -1,0 +1,22 @@
+# Ensayos de distribución y verificación del servicio
+
+Las pruebas normales bloquean el acceso de red antes de importar los casos. Los identificadores de `tests/routes.json` provienen de la matriz y no del constructor de rutas. `python -m tools.contract` comprueba su igualdad. Ejecuta `python -m pytest` para los contratos, regresiones de seguridad, simulación de la campaña y migración. La comprobación del checkout con `python -m pytest tools/test_inventory.py` se mantiene separada.
+
+El workflow de la rama cmf-update crea una pareja de artefactos, comprueba el contenido y publica para sus jobs únicamente esos archivos y su manifiesto SHA-256 durante un día. Cada celda verifica la identidad del commit y los archivos. Instala cada formato desde su ruta en un entorno temporal exterior diferente, sin caché. Comprueba imports, dependencias y procedencia antes de añadir herramientas. Ejecuta las pruebas contra la instalación en Windows, Ubuntu y macOS con Python 3.11 a 3.15. Linux con Python 3.10 debe rechazar ambos formatos expresamente por el mínimo declarado. La definición de la matriz por sí sola no acredita compatibilidad.
+
+## Campaña opcional para el responsable de pruebas
+
+El ejecutor de desarrollo solo se habilita fuera de CI en Windows. Requiere autorización del titular, cuota y una compilación comprobada. No forma parte del paquete. Usa un entorno nuevo fuera del clon, instala el wheel auditado y copia solo `tools` y `tests/routes.json` a un directorio temporal de ensayo. Verifica la procedencia del import, la firma del inventario con el contrato y las pruebas sin red antes de iniciar. El lanzador requiere Python aislado (`-I`), una carpeta nueva bajo el directorio local de aplicaciones de Windows en `CMF/validaciones/AAAAMMDD-HHmmss-r3` y el SHA de 40 caracteres del código. El punto de entrada es `tools.live.main`. Los argumentos obligatorios son `--live --directory RUTA --sha SHA --purpose initial --ids all`. Se pueden indicar IDs separados por espacios para un lote menor.
+
+Presupuesto inicial de la revisión, sin contar repeticiones ni verificaciones posteriores de saldo.
+
+| Servicio | IDs | Controles | GET |
+|---|---:|---:|---:|
+| Bancos | 111 | TMC de 2026 y corte posterior a octubre de 2025 | 113 |
+| BEST | 6 | Rango de serie hasta el décimo aniversario | 7 |
+
+El primer GET de BEST es consumo. Se leen en memoria los saldos y el límite por minuto. Una reanudación con BEST vuelve a comprobar el saldo. El saldo de Bancos es desconocido. El presupuesto prudente separa las 41 solicitudes históricas de las nuevas y contabiliza también envíos inciertos. Se trabaja en serie, con esperas mínimas de 1 y 7 segundos y control de ventana de BEST. Las pruebas reales usan timeout 20 y cero reintentos del SDK.
+
+El registro atómico privado incluye el plan de cada lote y los intentos antes de transmitir. Los fallos locales no cuentan como tráfico. Con `initial` se omiten resultados vigentes aprobados. Solo se repite un ID por una hipótesis identificada. Los controles independientes usan el adaptador de requests con redirecciones y reintentos deshabilitados. Los errores ambiguos se dejan pendientes. Un rechazo de acceso, fallo TLS o agotamiento de cuota requiere detener el servicio afectado e investigar antes de reanudar. Ninguna incidencia se atribuye automáticamente a la CMF.
+
+Se empieza por los catálogos de cuentas e instituciones. Para CAP-07 a CAP-20 se usa noviembre de 2020. BEST-05 comprueba el aniversario de febrero de 2024 y el control adicional de BEST-03 el de 2016. La validación compara datos en memoria y conserva únicamente resultados agregados. No se guardan respuestas ni valores de consumo. Los controles se ejecutan en el mismo proceso que las consultas que necesitan comparar.
